@@ -116,6 +116,9 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                             message = f"saved {path.name}"
                         except OSError as exc:
                             message = f"save failed: {exc}"
+                elif event.type == pygame.MOUSEBUTTONDOWN and event.button == 1:
+                    if renderer.handle_click(event.pos):
+                        message = "headlights ON" if renderer.headlights_enabled else "headlights OFF"
 
             keys = pygame.key.get_pressed()
             direction = ((1 if keys[pygame.K_LEFT] or keys[pygame.K_a] else 0)
