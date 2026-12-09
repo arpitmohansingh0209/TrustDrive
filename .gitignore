@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+*.log
+# Generated simulation outputs (keep the folders, ignore the files)
+data/results/*
+!data/results/.gitkeep
+.env
+.env.*
+!.env.example
