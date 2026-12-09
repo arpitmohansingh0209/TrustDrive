@@ -1,5 +1,32 @@
 # Changelog
 
+Phase 1 cleanup and Phase 2 are kept in separate sections (and separate Git commits).
+
+## Phase 2 – 2D driving simulator
+
+### New files
+- `simulator/road.py`, `simulator/vehicle_model.py`, `simulator/sensor.py`, `simulator/telemetry.py`,
+  `simulator/engine.py`, `simulator/rendering.py`, `simulator/manual_drive.py`
+- `controller/base.py`
+- `tests/test_road.py`, `tests/test_vehicle_model.py`, `tests/test_sensor.py`, `tests/test_telemetry.py`,
+  `tests/test_engine.py`, `tests/test_integration_phase2.py`
+
+### Modified files
+- `utils/config.py`: added `max_steering_angle_rad = 0.5` and `offroad_margin_m = 0.5` (backward compatible)
+- `tests/test_config.py`: added tests for the two new fields (existing tests unchanged)
+- `simulator/__init__.py`, `controller/__init__.py`: public exports (previously empty)
+- `ARCHITECTURE.md`, `README.md`, `PROJECT_STATUS.md`, `HANDOVER.md`
+
+### Deleted files
+None.
+
+### Important technical changes
+- Kinematic bicycle model with explicit Euler integration, rear-axle reference, steering clamp.
+- Road geometry for straight and constant-curvature roads with the Phase 1 sign conventions.
+- Telemetry schema fixed (`TELEMETRY_COLUMNS`), N steps -> N + 1 rows, CSV saving under `data/results/`.
+- Simplified rear-axle off-road termination: `abs(lateral_error) > lane_width/2 + offroad_margin_m`.
+- Pygame is only imported by the viewer modules, lazily, so the simulation runs without it.
+
 ## Phase 1 cleanup (documentation and test gap closure)
 Added after Phase 1 was verified locally; no Phase 1 source code was changed.
 

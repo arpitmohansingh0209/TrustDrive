@@ -39,3 +39,29 @@ def test_non_numeric_value_rejected():
 def test_time_step_larger_than_duration_rejected():
     with pytest.raises(ValueError):
         SimulationConfig(time_step_s=5.0, duration_s=1.0)
+
+
+# ---- Phase 2 additions: steering limit and off-road margin -------------------
+
+def test_phase2_defaults():
+    assert DEFAULT_CONFIG.max_steering_angle_rad == 0.5
+    assert DEFAULT_CONFIG.offroad_margin_m == 0.5
+
+
+def test_old_style_construction_still_works():
+    cfg = SimulationConfig(time_step_s=0.01, duration_s=10.0)   # Phase 1 style call
+    assert cfg.max_steering_angle_rad == 0.5
+
+
+@pytest.mark.parametrize("bad_value", [0.0, -0.1, 1.5707963267948966, 2.0])
+def test_invalid_steering_limit_rejected(bad_value):
+    with pytest.raises(ValueError):
+        SimulationConfig(max_steering_angle_rad=bad_value)
+
+
+def test_offroad_margin_validation():
+    assert SimulationConfig(offroad_margin_m=0.0).offroad_margin_m == 0.0   # zero allowed
+    with pytest.raises(ValueError):
+        SimulationConfig(offroad_margin_m=-0.1)
+    with pytest.raises(TypeError):
+        SimulationConfig(offroad_margin_m="wide")

@@ -15,6 +15,7 @@ This module imports nothing from other TrustDrive packages, so every other
 module can import it safely (no circular imports).
 """
 
+import math
 from dataclasses import dataclass
 
 
@@ -29,6 +30,11 @@ class SimulationConfig:
         lane_width_m: Default lane width in metres.
         default_speed_mps: Default vehicle speed in m/s (20 m/s = 72 km/h).
         random_seed: Default seed so that simulations are reproducible.
+        max_steering_angle_rad: Largest allowed front-wheel steering angle in
+            radians (0.5 rad is about 28.6 degrees). Illustrative limit.
+        offroad_margin_m: Extra distance in metres beyond the lane edge that the
+            rear axle may travel before a run is ended early (see the
+            simulator engine). Illustrative value, must be >= 0.
     """
 
     time_step_s: float = 0.02
@@ -37,6 +43,8 @@ class SimulationConfig:
     lane_width_m: float = 3.5
     default_speed_mps: float = 20.0
     random_seed: int = 42
+    max_steering_angle_rad: float = 0.5
+    offroad_margin_m: float = 0.5
 
     def __post_init__(self) -> None:
         # Reject invalid values early so later phases never run on bad inputs.
@@ -46,12 +54,21 @@ class SimulationConfig:
             "wheelbase_m": self.wheelbase_m,
             "lane_width_m": self.lane_width_m,
             "default_speed_mps": self.default_speed_mps,
+            "max_steering_angle_rad": self.max_steering_angle_rad,
         }
         for name, value in positive_fields.items():
             if not isinstance(value, (int, float)) or isinstance(value, bool):
                 raise TypeError(f"{name} must be a number, got {type(value).__name__}")
             if value <= 0:
                 raise ValueError(f"{name} must be greater than 0, got {value}")
+        # Steering of 90 degrees or more would make tan(steering) blow up.
+        if self.max_steering_angle_rad >= math.pi / 2:
+            raise ValueError("max_steering_angle_rad must be less than pi/2")
+        # The off-road margin may be zero, but never negative.
+        if not isinstance(self.offroad_margin_m, (int, float)) or isinstance(self.offroad_margin_m, bool):
+            raise TypeError("offroad_margin_m must be a number")
+        if self.offroad_margin_m < 0:
+            raise ValueError(f"offroad_margin_m must be >= 0, got {self.offroad_margin_m}")
         if self.time_step_s > self.duration_s:
             raise ValueError("time_step_s must not be larger than duration_s")
 

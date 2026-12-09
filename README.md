@@ -9,7 +9,8 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phase 1 (project foundation). See `PROJECT_STATUS.md`.
+**Current status:** Phase 1 complete; Phase 2 (2D simulator) implemented, pending local verification. See `PROJECT_STATUS.md`.
+Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
 
 ## Units and sign conventions
 
@@ -51,6 +52,42 @@ Positive `curvature` = lane curves left. Full details are in `utils/data_models.
    streamlit run app.py
    ```
 
+
+## Running the simulator (Phase 2)
+
+Run all commands from the `TrustDrive` folder with the virtual environment active.
+
+```powershell
+python -m simulator.manual_drive                        # straight road
+python -m simulator.manual_drive --curvature 0.01       # left-turning road (positive = left)
+python -m simulator.manual_drive --curvature -0.01 --speed 15 --lateral 0.5
+```
+
+Keys: **LEFT / A** steer left, **RIGHT / D** steer right, **SPACE** pause, **R** reset,
+**S** save telemetry CSV to `data/results/`, **ESC** quit. The window shows the road, two lane boundaries,
+the dashed centreline, the vehicle (arrow = heading, dot = rear axle) and a HUD with speed, heading, lateral error,
+heading error, steering and run status. A run ends early when the rear axle leaves the road by more than
+`lane_width/2 + offroad_margin_m` (simplified rear-axle check; vehicle body size is ignored).
+
+Use the simulator without a window (no Pygame needed):
+
+```python
+from controller.base import Controller
+from simulator import run_simulation
+from utils.data_models import ScenarioConfig
+
+class Straight(Controller):          # your own controller must implement this interface
+    name = "straight"
+    def steer(self, observation, speed_mps):
+        return 0.0                   # steering angle in radians, positive = left
+
+result = run_simulation(ScenarioConfig("demo", "straight", 20.0, 3.5), Straight())
+print(result.simulation_status, result.telemetry.tail())
+```
+
+Telemetry columns: `time_s, x_m, y_m, heading_rad, speed_mps, lateral_error_m, heading_error_rad, sensor_valid,
+steering_angle_rad`. Save with `simulator.save_result_csv(result)`.
+
 ## Using VS Code
 
 1. *File → Open Folder…* and choose the `TrustDrive` folder.
@@ -62,8 +99,8 @@ Positive `curvature` = lane curves left. Full details are in `utils/data_models.
 
 | Folder | Purpose |
 |---|---|
-| `simulator/` | 2D vehicle model and simulation loop (Phase 2+) |
-| `controller/` | Baseline and candidate LKA controllers (same interface) |
+| `simulator/` | Road, vehicle model, sensor, telemetry, engine, Pygame viewer (Phase 2) |
+| `controller/` | `Controller` interface (Phase 2); LKA controllers come later |
 | `scenarios/` | Scenario generation and loading |
 | `faults/` | Fault injection |
 | `validation/` | Safety Oracle and test requirements |
