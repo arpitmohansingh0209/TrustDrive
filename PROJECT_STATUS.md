@@ -6,7 +6,8 @@
 - **Phase 1 cleanup: COMPLETE** – integration test, `ARCHITECTURE.md`, and `CHANGELOG.md`.
 - **Phase 2 – 2D driving simulator: IMPLEMENTED AND LOCALLY VERIFIED.**
 - **Phase 3 – Baseline LKA controller: COMPLETE** (commit `7d5841e`).
-- **Phase 4 – Candidate LKA controller: COMPLETE** (locally verified on Windows; pending Git review/commit by user).
+- **Phase 4 – Candidate LKA controller: COMPLETE** (commit `423c7f5`).
+- **Phase 5 – Scenario Generator: COMPLETE** (locally verified on Windows; pending Git review/commit by user).
 
 ## Completed work
 
@@ -45,8 +46,16 @@ Package structure, `SimulationConfig`, data models, logger, minimal Streamlit pa
 - `controller/run_candidate.py` – headless CLI runner (`python -m controller.run_candidate`) supporting straight/curved roads, configurable errors/gains/wheelbase/duration, and `--save-csv`.
 - `tests/test_candidate_lka.py` – 51 unit, closed-loop straight/curved tracking, feedforward/feedback sign, saturation, angle-wrapping, reset, determinism, fair-comparison compatibility, architecture-independence, and CLI tests.
 
+### Phase 5
+- `scenarios/presets.py` – `PresetDefinition`, six approved presets (`S1`–`S6`), `get_presets()`, `get_preset()`, and `get_preset_name()`, returning independent `ScenarioConfig` instances.
+- `scenarios/generator.py` – approved parameter ranges/levels, `derive_road_type()`, `validate_scenario()`, `validate_random_params()`, streaming/materialized 540-combination parameter grid (`iter_grid_scenarios()`, `generate_grid_scenarios()`), seeded random generator (`generate_random_scenarios()` using dedicated `random.Random(seed)`), and CLI (`python -m scenarios.generator`).
+- `scenarios/serialization.py` – versioned JSON serialization (`SCHEMA_VERSION = 1`, `ScenarioBundle`, `save_scenarios()`, `load_scenario_bundle()`, `load_scenarios()`, `default_scenarios_dir()`, `default_scenario_path()`) with strict validation, metadata/seed preservation, and overwrite protection (`overwrite=False` default).
+- `scenarios/__init__.py` – public package exports for presets, generation, validation, and JSON serialization.
+- `tests/test_scenarios.py` – 36 unit, grid, seeded-random reproducibility, validation, JSON serialization/error-handling, CLI, independence, and baseline/candidate controller integration tests.
+
 ## Current working features
 
+- Generate driving scenarios via presets (`S1`–`S6`), the 540-combination parameter grid, or seeded random sampling (`python -m scenarios.generator`), save/load them as validated JSON under `data/scenarios/`, and reuse saved scenarios across both controllers.
 - Run scenarios using any controller implementing the `Controller` interface, without requiring Pygame.
 - Run autonomous closed-loop lane-keeping simulations with `BaselineLKAController` (`python -m controller.run_baseline`) and `CandidateLKAController` (`python -m controller.run_candidate`) on straight and constant-curvature roads.
 - Access simulation telemetry as a Pandas DataFrame.
@@ -60,8 +69,9 @@ The Streamlit dashboard (`app.py`) still displays only the Phase 1 page.
 
 Verified on the development Windows machine:
 
-- **236 tests passed in 10.71 seconds** using `pytest -q` (185 existing Phase 1–3 tests + 51 new Phase 4 tests).
-- `python -m compileall -q controller simulator utils tests` completed without errors.
+- **272 tests passed in 13.85 seconds** using `pytest -q` (236 existing Phase 1–4 tests + 36 new Phase 5 tests).
+- `python -m compileall -q scenarios controller simulator utils tests` completed without errors.
+- `python -m scenarios.generator` verified for presets, grid (540 combinations), and seeded random generation.
 - `python -m controller.run_candidate` verified on straight and curved roads without Pygame.
 - Sensor validation and configuration finite-number tests passed.
 
@@ -87,8 +97,8 @@ Verified on the development Windows machine:
 
 ## Pending features
 
-Scenario generation, fault injection, Safety Oracle, risk scoring, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
+Fault injection, Safety Oracle, risk scoring, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
 
 ## Next phase
 
-Phase 5 – Scenario generation.
+Phase 6 – Fault injection.

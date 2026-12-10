@@ -1,6 +1,28 @@
 # Changelog
 
-Phase 1 cleanup, Phase 2, Phase 3, and Phase 4 are kept in separate sections.
+Phase 1 cleanup, Phase 2, Phase 3, Phase 4, and Phase 5 are kept in separate sections.
+
+## Phase 5 – Scenario Generator
+
+### New files
+- `scenarios/presets.py`: six immutable predefined scenarios (`S1`–`S6`) with `get_presets()`, `get_preset()`, and `get_preset_name()`.
+- `scenarios/generator.py`: approved parameter constants, `derive_road_type()`, `validate_scenario()`, `validate_random_params()`, `iter_grid_scenarios()`, `generate_grid_scenarios()` (540 combinations), `generate_random_scenarios()` (dedicated `random.Random(seed)`), and CLI (`python -m scenarios.generator`).
+- `scenarios/serialization.py`: versioned JSON save/load (`SCHEMA_VERSION = 1`, `ScenarioBundle`, `save_scenarios()`, `load_scenario_bundle()`, `load_scenarios()`, `default_scenarios_dir()`, `default_scenario_path()`).
+- `tests/test_scenarios.py`: 36 unit, grid, reproducibility, validation, serialization, CLI, independence, and controller integration tests.
+- `PHASE_5_PROGRESS.md`: Phase 5 specification summary, design, usage, and verification log.
+
+### Modified files
+- `scenarios/__init__.py`: exported public scenario generation, preset, validation, and serialization APIs.
+- `PROJECT_STATUS.md`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`.
+
+### Deleted files
+None.
+
+### Important technical changes
+- Supports strictly `straight` (`curvature == 0.0`) and constant-curvature `curved` (`|curvature| >= 1e-9`) roads without altering simulator physics or controller implementations.
+- Implements all three required modes: 6 exact presets (`S1`–`S6`), full 540-combination parameter grid (`4 speeds × 5 curvatures × 3 lane widths × 3 lateral positions × 3 heading errors`), and seeded random generation (default 20 scenarios, explicit non-negative integer seed, isolated `random.Random(seed)`).
+- Enforces versioned JSON serialization (`schema_version = 1`) preserving `ScenarioConfig` fields, `generation_mode`, `seed`, `scenario_count`, and `generation_settings`, with `overwrite=False` protection and strict load-time validation.
+- Verified with `pytest -q`: **272 passed in 13.85s** and `python -m compileall -q scenarios controller simulator utils tests`.
 
 ## Phase 4 – Candidate LKA controller
 

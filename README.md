@@ -9,7 +9,7 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phase 1 complete; Phase 2 (2D simulator) verified; Phase 3 (Baseline LKA controller) complete; Phase 4 (Candidate LKA controller) complete and verified on Windows (236 tests passed). See `PROJECT_STATUS.md`.
+**Current status:** Phase 1 complete; Phase 2 (2D simulator) verified; Phase 3 (Baseline LKA controller) complete; Phase 4 (Candidate LKA controller) complete; Phase 5 (Scenario Generator) complete and verified on Windows (272 tests passed). See `PROJECT_STATUS.md`.
 Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
 
 ## Units and sign conventions
@@ -125,6 +125,35 @@ Run a headless candidate simulation from the `TrustDrive` folder (no Pygame need
 python -m controller.run_candidate
 python -m controller.run_candidate --curvature 0.01 --lateral -0.8 --heading 0.05
 python -m controller.run_candidate --save-csv
+```
+
+## Generating scenarios (Phase 5)
+
+`scenarios/` provides three reproducible scenario-generation modes (`presets`, `grid`, and seeded `random`) using `straight` and constant-curvature `curved` roads, strict validation, and versioned JSON save/load under `data/scenarios/`.
+
+```powershell
+python -m scenarios.generator --mode presets
+python -m scenarios.generator --mode presets --preset-id S4
+python -m scenarios.generator --mode grid
+python -m scenarios.generator --mode random --count 20 --seed 42
+python -m scenarios.generator --mode presets --save
+python -m scenarios.generator --mode random --count 20 --seed 42 --save --overwrite
+```
+
+Programmatic save/load and controller reuse:
+
+```python
+from controller import BaselineLKAController, CandidateLKAController
+from scenarios import generate_random_scenarios, load_scenarios, save_scenarios
+from simulator import run_simulation
+
+scenarios = generate_random_scenarios(count=20, seed=42)
+path = save_scenarios(scenarios, "data/scenarios/random_scenarios.json",
+                      generation_mode="random", seed=42, overwrite=True)
+loaded = load_scenarios(path)
+
+baseline_result = run_simulation(loaded[0], BaselineLKAController())
+candidate_result = run_simulation(loaded[0], CandidateLKAController())
 ```
 
 ## Using VS Code

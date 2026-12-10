@@ -4,7 +4,7 @@ Target workflow: generate scenario → run LKA controller → inject fault → d
 behaviour → compare software versions → release recommendation (PASS / REVIEW REQUIRED /
 BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thresholds only.
 
-## Modules (state after Phase 4)
+## Modules (state after Phase 5)
 
 | Module | State | Responsibility |
 |---|---|---|
@@ -24,16 +24,20 @@ BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thre
 | `controller/candidate_lka.py` | Phase 4 | `CandidateLKAConfig`, `CandidateLKAController` (curvature feedforward + lateral/heading feedback controller) |
 | `controller/run_baseline.py` | Phase 3 | Headless baseline LKA runner: `python -m controller.run_baseline` |
 | `controller/run_candidate.py` | Phase 4 | Headless candidate LKA runner: `python -m controller.run_candidate` |
-| `scenarios/`, `faults/`, `validation/`, `analysis/` | empty packages | later phases |
+| `scenarios/presets.py` | Phase 5 | `PresetDefinition`, six predefined scenarios (`S1`–`S6`), `get_presets()`, `get_preset()` |
+| `scenarios/generator.py` | Phase 5 | Grid (`540` combinations) and seeded random (`random.Random(seed)`) generation, validation, CLI (`python -m scenarios.generator`) |
+| `scenarios/serialization.py` | Phase 5 | Versioned JSON save/load (`schema_version=1`) under `data/scenarios/` with overwrite protection |
+| `faults/`, `validation/`, `analysis/` | empty packages | later phases |
 | `app.py` | minimal (Phase 1) | Streamlit page; does not use the simulator yet |
 
 ## Dependency rules
 ```
 utils  <-  controller (base, _common, baseline_lka, candidate_lka)  <-  simulator (road, vehicle_model, sensor, telemetry, engine)  <-  simulator.rendering / manual_drive
-                                                                       ^
-                                                     controller.run_baseline / controller.run_candidate (CLI)
+  ^                                                                    ^
+  +-- scenarios (presets, generator, serialization)                    +-- controller.run_baseline / controller.run_candidate (CLI)
 ```
 - `utils` imports from no other TrustDrive package.
+- `scenarios` (`presets`, `generator`, `serialization`) imports only from `utils` (and standard library); it never imports `simulator`, `controller`, Pygame, or Streamlit.
 - `controller.base`, `controller._common`, `controller.baseline_lka`, and `controller.candidate_lka` import only from `utils` (and `controller`). They never import `simulator`, Pygame, or Streamlit.
 - `controller.run_baseline` and `controller.run_candidate` are standalone CLI entry points that compose their respective controllers with `simulator.engine`.
 - `simulator.road` imports nothing from TrustDrive; `vehicle_model` and `sensor` use `road` and `utils`;
@@ -100,5 +104,13 @@ model clamps and integrates → new `VehicleState` → `TelemetryRecorder` row �
 - `SimulationConfig` gained two fields with defaults (backward compatible).
 - No other Phase 1 interface changed. `SimulationStatus.ERROR` is now produced by `SimulationEngine.run`.
 
+## Phase 5 scenario generator design
+- **Road scope:** supports only `straight` (`curvature == 0.0`) and constant-curvature `curved` (`abs(curvature) >= 1e-9`) roads; `derive_road_type(curvature)` aligns straightness threshold (`CURVATURE_EPSILON = 1e-9`) with `simulator/road.py`.
+- **Three generation modes:**
+  - **Presets (`scenarios/presets.py`):** six immutable definitions `S1`–`S6`; `get_presets()` and `get_preset(id)` return fresh, independent `ScenarioConfig` instances.
+  - **Parameter grid (`scenarios/generator.py`):** deterministic Cartesian product (`4 speeds × 5 curvatures × 3 lane widths × 3 lateral positions × 3 heading errors = 540` scenarios, IDs `grid_0001`–`grid_0540`); `iter_grid_scenarios()` streams without holding all 540 in memory.
+  - **Seeded random (`scenarios/generator.py`):** dedicated `random.Random(seed)` instance (never global `random` state or `hash()`), validating `count > 0` and integer `seed >= 0`, generating deterministic IDs `random_<seed>_<index>`.
+- **Validation & JSON serialization (`scenarios/serialization.py`):** `validate_scenario()` re-validates all `ScenarioConfig` fields, road-type/curvature consistency, and `curvature * initial_lateral_position < 1.0`. `save_scenarios()` / `load_scenario_bundle()` / `load_scenarios()` persist versioned JSON (`schema_version=1`) with mode, seed, count, and generation settings under `data/scenarios/`, rejecting malformed/incompatible files and refusing silent overwrites unless `overwrite=True`.
+
 ## Open decisions
-`road_type` allowed values (still only checked as non-empty), S-curves and other scenario generation (Phase 3+).
+`ScenarioConfig.__post_init__` itself still checks `road_type` only as non-empty for Phase 1–2 test compatibility, while `scenarios.validate_scenario()` enforces `"straight"` / `"curved"` and curvature consistency; S-curves and fault injection remain for later phases.
