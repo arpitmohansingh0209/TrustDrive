@@ -9,7 +9,7 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phase 1 complete; Phase 2 (2D simulator) verified; Phase 3 (Baseline LKA controller) complete and verified on Windows (185 tests passed). See `PROJECT_STATUS.md`.
+**Current status:** Phase 1 complete; Phase 2 (2D simulator) verified; Phase 3 (Baseline LKA controller) complete; Phase 4 (Candidate LKA controller) complete and verified on Windows (236 tests passed). See `PROJECT_STATUS.md`.
 Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
 
 ## Units and sign conventions
@@ -107,6 +107,26 @@ python -m controller.run_baseline --curvature 0.01 --lateral -0.8 --heading 0.05
 python -m controller.run_baseline --save-csv
 ```
 
+## Running the candidate LKA controller (Phase 4)
+
+`controller/candidate_lka.py` provides `CandidateLKAController` (implementing `controller.base.Controller`) and `CandidateLKAConfig`. It is a speed-independent, classical curvature-aware feedback controller combining kinematic curvature feedforward with lateral-error and heading-error proportional feedback (SI units, radians; positive steering = left, positive curvature = left turn):
+
+```text
+delta_ff = atan(wheelbase_m * curvature)
+delta_fb = -(k_lat * lateral_error + k_heading * wrap_angle(heading_error))
+steering = clamp(delta_ff + delta_fb, -max_steering_angle_rad, +max_steering_angle_rad)
+```
+
+Default configuration values are `k_lat = 0.20` rad/m, `k_heading = 1.4` rad/rad, `wheelbase_m = 2.7` m (`DEFAULT_CONFIG.wheelbase_m`), `max_steering_angle_rad = 0.5` rad (`DEFAULT_CONFIG.max_steering_angle_rad`), and `name = "candidate_lka"`. `speed_mps` is validated on every call (negative and non-finite values are rejected) but is not used in the steering calculation. If `observation.sensor_valid` is `False`, the controller uses a neutral steering fallback of `0.0` rad (neutral steering does not guarantee vehicle safety).
+
+Run a headless candidate simulation from the `TrustDrive` folder (no Pygame needed):
+
+```powershell
+python -m controller.run_candidate
+python -m controller.run_candidate --curvature 0.01 --lateral -0.8 --heading 0.05
+python -m controller.run_candidate --save-csv
+```
+
 ## Using VS Code
 
 1. *File → Open Folder…* and choose the `TrustDrive` folder.
@@ -119,7 +139,7 @@ python -m controller.run_baseline --save-csv
 | Folder | Purpose |
 |---|---|
 | `simulator/` | Road, vehicle model, sensor, telemetry, engine, Pygame viewer (Phase 2) |
-| `controller/` | `Controller` interface (Phase 2) and `BaselineLKAController` + CLI runner (Phase 3) |
+| `controller/` | `Controller` interface (Phase 2), `BaselineLKAController` + CLI runner (Phase 3), and `CandidateLKAController` + CLI runner (Phase 4) |
 | `scenarios/` | Scenario generation and loading |
 | `faults/` | Fault injection |
 | `validation/` | Safety Oracle and test requirements |

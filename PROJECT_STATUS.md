@@ -5,7 +5,8 @@
 - **Phase 1 – Project foundation: COMPLETE** (verified locally on Windows; checkpoint `b2ad16e`).
 - **Phase 1 cleanup: COMPLETE** – integration test, `ARCHITECTURE.md`, and `CHANGELOG.md`.
 - **Phase 2 – 2D driving simulator: IMPLEMENTED AND LOCALLY VERIFIED.**
-- **Phase 3 – Baseline LKA controller: COMPLETE** (locally verified on Windows; pending Git review/commit by user).
+- **Phase 3 – Baseline LKA controller: COMPLETE** (commit `7d5841e`).
+- **Phase 4 – Candidate LKA controller: COMPLETE** (locally verified on Windows; pending Git review/commit by user).
 
 ## Completed work
 
@@ -31,10 +32,23 @@ Package structure, `SimulationConfig`, data models, logger, minimal Streamlit pa
 - `controller/run_baseline.py` – headless CLI runner (`python -m controller.run_baseline`) using `SimulationEngine` / `run_simulation` without Pygame.
 - `tests/test_baseline_lka.py` – 40 unit, closed-loop straight/curved simulation, determinism, architecture-independence, and CLI tests.
 
+### Phase 4
+- `utils/data_models.py` – added `curvature: float = 0.0` to `Observation` (backward compatible default).
+- `simulator/sensor.py` – `LaneSensor.observe()` now populates `Observation.curvature` from `road.curvature_1pm`.
+- `controller/_common.py` – shared `wrap_angle` and `require_finite_number` helpers reused by baseline and candidate controllers without altering baseline behavior.
+- `controller/candidate_lka.py` – `CandidateLKAConfig` (frozen dataclass) and `CandidateLKAController(Controller)` implementing a curvature-aware feedback controller combining kinematic curvature feedforward with lateral and heading error feedback:
+  `delta_ff = atan(wheelbase_m * curvature)`,
+  `delta_fb = -(k_lat * lateral_error + k_heading * wrap_angle(heading_error))`,
+  `steering = clamp(delta_ff + delta_fb, -max_steering_angle_rad, +max_steering_angle_rad)`
+  with defaults `k_lat = 0.20` rad/m, `k_heading = 1.4` rad/rad, `wheelbase_m = 2.7` m, `max_steering_angle_rad = 0.5` rad, and `name = "candidate_lka"`.
+- `controller/__init__.py` – exports `CandidateLKAConfig` and `CandidateLKAController` alongside Phase 3 symbols.
+- `controller/run_candidate.py` – headless CLI runner (`python -m controller.run_candidate`) supporting straight/curved roads, configurable errors/gains/wheelbase/duration, and `--save-csv`.
+- `tests/test_candidate_lka.py` – 51 unit, closed-loop straight/curved tracking, feedforward/feedback sign, saturation, angle-wrapping, reset, determinism, fair-comparison compatibility, architecture-independence, and CLI tests.
+
 ## Current working features
 
 - Run scenarios using any controller implementing the `Controller` interface, without requiring Pygame.
-- Run autonomous closed-loop lane-keeping simulations with `BaselineLKAController` (`python -m controller.run_baseline`) on straight and constant-curvature roads.
+- Run autonomous closed-loop lane-keeping simulations with `BaselineLKAController` (`python -m controller.run_baseline`) and `CandidateLKAController` (`python -m controller.run_candidate`) on straight and constant-curvature roads.
 - Access simulation telemetry as a Pandas DataFrame.
 - Save simulation results as CSV.
 - Drive manually in the Pygame viewer.
@@ -46,9 +60,9 @@ The Streamlit dashboard (`app.py`) still displays only the Phase 1 page.
 
 Verified on the development Windows machine:
 
-- **185 tests passed in 8.28 seconds** using `pytest -q` (145 existing Phase 1/2 tests + 40 new Phase 3 tests).
-- `python -m compileall -q controller simulator utils` completed without errors.
-- `python -m controller.run_baseline` verified on straight and curved roads without Pygame.
+- **236 tests passed in 10.71 seconds** using `pytest -q` (185 existing Phase 1–3 tests + 51 new Phase 4 tests).
+- `python -m compileall -q controller simulator utils tests` completed without errors.
+- `python -m controller.run_candidate` verified on straight and curved roads without Pygame.
 - Sensor validation and configuration finite-number tests passed.
 
 ## Known issues / limitations
@@ -65,10 +79,16 @@ Verified on the development Windows machine:
   - `speed_mps` is validated (negative and non-finite values are rejected) but not used in the steering calculation.
   - When `observation.sensor_valid=False`, the controller applies a neutral steering fallback (`0.0` rad), which does not guarantee vehicle safety.
 
+- Candidate LKA is a speed-independent curvature feedforward + proportional feedback controller:
+  - `speed_mps` is validated (negative and non-finite values are rejected) but not used in the steering calculation.
+  - When `observation.sensor_valid=False`, the controller applies a neutral steering fallback (`0.0` rad), which does not guarantee vehicle safety.
+  - Discrete explicit Euler integration in the simulator causes a small residual steady-state lateral offset on curves (e.g. `-0.0140` m at curvature `0.01` 1/m, `speed=20` m/s, `dt=0.02` s) compared to `-0.1956` m for the baseline controller.
+  - Feedforward relies on `observation.curvature` matching the road curvature and configured `wheelbase_m` matching the vehicle model.
+
 ## Pending features
 
-Candidate LKA controllers, scenario generation, fault injection, Safety Oracle, risk scoring, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
+Scenario generation, fault injection, Safety Oracle, risk scoring, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
 
 ## Next phase
 
-Phase 4 – Candidate LKA controller and comparison.
+Phase 5 – Scenario generation.

@@ -1,6 +1,34 @@
 # Changelog
 
-Phase 1 cleanup, Phase 2, and Phase 3 are kept in separate sections.
+Phase 1 cleanup, Phase 2, Phase 3, and Phase 4 are kept in separate sections.
+
+## Phase 4 – Candidate LKA controller
+
+### New files
+- `controller/_common.py`: shared `wrap_angle` and `require_finite_number` controller helpers.
+- `controller/candidate_lka.py`: `CandidateLKAConfig` and `CandidateLKAController` implementing `controller.base.Controller`.
+- `controller/run_candidate.py`: headless CLI demo runner (`python -m controller.run_candidate`).
+- `tests/test_candidate_lka.py`: unit, closed-loop straight/curved tracking, feedforward/feedback sign, saturation, angle-wrapping, determinism, fair-comparison compatibility, architecture-independence, and CLI tests (51 tests).
+- `PHASE_4_PROGRESS.md`: incremental Phase 4 checkpoint and recovery log.
+
+### Modified files
+- `utils/data_models.py`: added `curvature: float = 0.0` field to `Observation` (backward compatible).
+- `simulator/sensor.py`: `LaneSensor.observe()` now populates `Observation.curvature` from `road.curvature_1pm`.
+- `controller/baseline_lka.py`: reuses shared `wrap_angle` and `require_finite_number` from `controller/_common.py` (baseline behavior, equations, and gains unchanged).
+- `controller/__init__.py`: exported `CandidateLKAConfig` and `CandidateLKAController`.
+- `PROJECT_STATUS.md`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`.
+
+### Deleted files
+None.
+
+### Important technical changes
+- Curvature-aware LKA controller combining kinematic curvature feedforward with lateral and heading error proportional feedback:
+  `delta_ff = atan(wheelbase_m * curvature)`,
+  `delta_fb = -(k_lat * lateral_error + k_heading * wrap_angle(heading_error))`,
+  `steering = clamp(delta_ff + delta_fb, -limit, +limit)`.
+- Default configuration (`k_lat = 0.20` rad/m, `k_heading = 1.4` rad/rad, `wheelbase_m = 2.7` m, `max_steering_angle_rad = 0.5` rad, `name = "candidate_lka"`) verified on straight and constant-curvature roads; reduces steady-state curved-road lateral offset at `k = 0.01` 1/m, `v = 20` m/s from `-0.1956` m (baseline) to `-0.0140` m.
+- Input validation rejects non-`Observation` arguments, non-bool `sensor_valid`, negative or non-finite `speed_mps`, and non-finite error/curvature inputs; `sensor_valid=False` returns neutral steering (`0.0` rad).
+- Verified with `pytest -q`: **236 passed in 10.71s** and `python -m compileall -q controller simulator utils tests`.
 
 ## Phase 3 – Baseline LKA controller
 

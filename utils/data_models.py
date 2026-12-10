@@ -120,11 +120,14 @@ class Observation:
         heading_error: Vehicle heading minus lane heading (rad); positive = left.
         sensor_valid: False if the lane sensor output must not be trusted
             (for example after a dropout fault).
+        curvature: Road curvature at the current position in 1/m;
+            positive = lane curves left, 0 = straight.
     """
 
     lateral_error: float = 0.0
     heading_error: float = 0.0
     sensor_valid: bool = True
+    curvature: float = 0.0
 
 
 class SimulationStatus(str, Enum):

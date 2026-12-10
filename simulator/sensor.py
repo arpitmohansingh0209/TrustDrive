@@ -41,4 +41,5 @@ class LaneSensor:
         lateral_error, heading_error = self._road.lane_errors(state.x, state.y, state.heading)
         return Observation(lateral_error=lateral_error,
                            heading_error=heading_error,
-                           sensor_valid=True)
+                           sensor_valid=True,
+                           curvature=self._road.curvature_1pm)
