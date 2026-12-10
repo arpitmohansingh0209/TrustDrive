@@ -74,10 +74,10 @@ pytest -v
 | Phase | Objective | Status |
 |---|---|---|
 | Phase 1 | Project foundation and architecture | Completed |
-| Phase 2 | Simulation foundation | In progress |
-| Phase 3 | Baseline LKA controller | Pending |
-| Phase 4 | Candidate controller and comparison | Pending |
-| Phase 5 | Scenario generation | Pending |
+| Phase 2 | Simulation foundation | Completed |
+| Phase 3 | Baseline LKA controller | Completed |
+| Phase 4 | Candidate controller and comparison | Completed |
+| Phase 5 | Scenario generation | Completed |
 | Phase 6 | Sensor fault injection | Completed |
 | Phase 7 | Risk engine | Completed |
 | Phase 8 | Safety Oracle | Completed |

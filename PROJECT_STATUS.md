@@ -4,14 +4,17 @@
 
 - **Phase 1 – Project foundation: COMPLETE** (verified locally on Windows; checkpoint `b2ad16e`).
 - **Phase 1 cleanup: COMPLETE** – integration test, `ARCHITECTURE.md`, and `CHANGELOG.md`.
-- **Phase 2 – 2D driving simulator: IMPLEMENTED AND LOCALLY VERIFIED.**
+- **Phase 2 – 2D driving simulator: COMPLETE** (commit `685ab89`).
 - **Phase 3 – Baseline LKA controller: COMPLETE** (commit `7d5841e`).
 - **Phase 4 – Candidate LKA controller: COMPLETE** (commit `423c7f5`).
 - **Phase 5 – Scenario Generator: COMPLETE** (commit `60437d6`).
 - **Phase 6 – Fault Injection: COMPLETE** (commit `1f91a0d`).
 - **Phase 7 – Risk Engine: COMPLETE** (commit `23362f4`).
 - **Phase 8 – Safety Oracle: COMPLETE** (commit `147af68`).
-- **Phase 9 – Baseline vs Candidate Comparison: IMPLEMENTED AND LOCALLY VERIFIED** (pending Git review/commit by user).
+- **Phase 9 – Baseline vs Candidate Comparison: IMPLEMENTED AND LOCALLY VERIFIED** (initial commit `b8b7de5`; post-review reliability corrections are currently local and uncommitted on branch `phase-2-simulation`).
+- **Phase 10 – Release gates & suite-level release recommendation: PENDING.**
+- **Phase 11 – Streamlit dashboard integration: PENDING.**
+- **Phase 12 – Final validation, documentation & demo polish: PENDING.**
 
 ## Completed work
 
@@ -82,9 +85,9 @@ Package structure, `SimulationConfig`, data models, logger, minimal Streamlit pa
 - `tests/test_safety_oracle.py` – 25 unit and integration tests covering config validation, explicit `PASS` and decision invariants, half-open boundaries, factor overrides, invalid/missing data, `fail_closed` behavior, deterministic batch order, all 12 clean `S1`–`S6` runs, faulted runs, CSV round-trips, and package isolation.
 
 ### Phase 9
-- `comparison/config.py`, `comparison/models.py`, `comparison/metrics.py`, `comparison/comparator.py` – pure deterministic comparison engine, `ComparisonConfig`, `ExecutionConditions` (SHA-256 `condition_fingerprint`), `RunMetrics` (SI physical-truth & ZOH metrics), `MetricDelta`, `RiskAndOracleComparison`, `ScenarioComparison`, `BatchComparisonSummary`, and `UnfairComparisonError`.
-- `comparison/runner.py`, `comparison/run_comparison.py`, `comparison/__init__.py` – paired scenario execution runner (`ComparisonRunner`, `compare_scenario`, `compare_scenarios`, `save_comparison_json` under `data/comparisons/`) and headless CLI (`python -m comparison.run_comparison`).
-- `tests/test_comparison.py` – unit, fairness, stochastic-fault determinism, `S1`–`S6` / fault trade-offs, `both_blocked`, `ERROR`/fail-closed, Phase 5 JSON bundle, package isolation, and CLI tests.
+- `comparison/config.py`, `comparison/models.py`, `comparison/metrics.py`, `comparison/comparator.py` – pure deterministic comparison engine, `ComparisonConfig`, `ExecutionConditions` (SHA-256 `condition_fingerprint`), `RunMetrics` (SI physical-truth, ZOH metrics, `fault_activated`, `first_fault_activation_time_s`), recursive finite-float validation (`_clean_json_value`), `MetricDelta`, `RiskAndOracleComparison`, `ScenarioComparison`, `BatchComparisonSummary`, and `UnfairComparisonError` (with fail-closed routing for `SimulationStatus.ERROR` runs even if timestamps are corrupted, strict interval/`COMPLETED`-duration and `scenario=None` fairness checks for non-`ERROR` runs, consistent `expected_duration_s` completion denominator, and preserved decisive winner-metric visibility in trade-offs).
+- `comparison/runner.py`, `comparison/run_comparison.py`, `comparison/__init__.py` – paired scenario execution runner (`ComparisonRunner`, `compare_scenario`, `compare_scenarios`, `save_comparison_json` under `data/comparisons/`), lazy PEP 562 exports preserving pure-module isolation, and headless CLI (`python -m comparison.run_comparison`).
+- `tests/test_comparison.py` – 19 unit, fairness, `ERROR`/corrupted-timestamp fail-closed, stochastic-fault determinism, state-triggered fault activation, `S1`–`S6` / fault trade-offs, `both_blocked`, ZOH math, boundary precedence, nested non-finite rejection, Phase 5 JSON bundle, `BatchComparisonSummary` JSON serialization, package isolation, and CLI tests.
 
 ## Current working features
 
@@ -109,7 +112,7 @@ The Streamlit dashboard (`app.py`) still displays only the Phase 1 page.
 
 Verified on the development Windows machine (see `PHASE_9_PROGRESS.md` for details):
 
-- Full `pytest` suite (`381 passed`), `compileall`, and `git diff --check` executed after Phase 9 implementation and hardening.
+- Full `pytest` suite (`383 passed`, including `19 passed` in `tests/test_comparison.py`), `compileall`, and `git diff --check` executed after Phase 9 reliability corrections (phase 9 reliability corrections are local and uncommitted on `phase-2-simulation`).
 
 ## Known issues / limitations
 
@@ -131,10 +134,15 @@ Verified on the development Windows machine (see `PHASE_9_PROGRESS.md` for detai
   - Discrete explicit Euler integration in the simulator causes a small residual steady-state lateral offset on curves (e.g. `-0.0140` m at curvature `0.01` 1/m, `speed=20` m/s, `dt=0.02` s) compared to `-0.1956` m for the baseline controller.
   - Feedforward relies on `observation.curvature` matching the road curvature and configured `wheelbase_m` matching the vehicle model.
 
+- Prototype status: TrustDrive is a simplified 2D SIL proof of concept with illustrative thresholds and comparison tolerances; it is **not** certified and **not** production-ready.
+- Phase 9 serialization & CLI scope: `comparison/` supports JSON serialization (`.to_dict()` / `save_comparison_json()`) but has no typed deserialization (`from_dict()` / `load_comparison_json()`) yet; `ControllerComparator.summarize_batch()` allows duplicate `scenario_id` entries if passed manually; `comparison/run_comparison.py` has no `--faults` flag and ignores `--scenario-id` with `--preset` or `--all-presets`.
+
 ## Pending features
 
-Suite-level release aggregation and release gates (Phase 10), and full Streamlit dashboard integration (`app.py`, Phase 11).
+- **Phase 10:** Suite-level release aggregation and release gates (`PENDING`).
+- **Phase 11:** Streamlit dashboard integration (`app.py`, `PENDING`).
+- **Phase 12:** Final end-to-end validation, documentation, and demo polish (`PENDING`).
 
 ## Next phase
 
-Phase 10 – Release gates & suite-level release recommendation, followed by Phase 11 – Streamlit dashboard integration.
+Review and commit the local Phase 9 reliability corrections on `phase-2-simulation`, then proceed to **Phase 10** (release gates & suite-level recommendation), followed by **Phase 11** (Streamlit dashboard integration) and **Phase 12** (final integration/polish).

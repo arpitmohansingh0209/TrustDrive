@@ -39,63 +39,53 @@ Never install project dependencies into the existing Anaconda environment.
 
 ## 5. Current Project Status
 
-**Phase 1 – Project Foundation: COMPLETE** (Git checkpoint `b2ad16e`; real pytest and Streamlit verified locally).
+- **Active branch:** `phase-2-simulation`
+- **Latest commit:** `b8b7de5` (`Phase 9: Implement baseline vs candidate comparison`)
+- **Completed & committed phases:**
+  - **Phase 1 – Project Foundation & Cleanup:** COMPLETE (`b2ad16e`).
+  - **Phase 2 – 2D Driving Simulator:** COMPLETE (`d5b5156`, `3a010bc`, `685ab89`).
+  - **Phase 3 – Baseline LKA Controller:** COMPLETE (`7d5841e`).
+  - **Phase 4 – Candidate LKA Controller:** COMPLETE (`423c7f5`).
+  - **Phase 5 – Scenario Generator:** COMPLETE (`60437d6`).
+  - **Phase 6 – Fault Injection:** COMPLETE (`1f91a0d`).
+  - **Phase 7 – Risk Engine:** COMPLETE (`23362f4`).
+  - **Phase 8 – Safety Oracle:** COMPLETE (`147af68`).
+- **Phase 9 – Baseline vs Candidate Comparison:** IMPLEMENTED AND LOCALLY VERIFIED (initial commit `b8b7de5`; post-review reliability corrections in `comparison/`, `tests/test_comparison.py`, and docs are currently **local and uncommitted**).
+- **Pending phases (not yet implemented):**
+  - **Phase 10:** Suite-level release gates & release recommendation (**PENDING**).
+  - **Phase 11:** Streamlit dashboard integration (`app.py` currently remains the minimal Phase 1 placeholder, **PENDING**).
+  - **Phase 12:** Final end-to-end validation, documentation, and demo polish (**PENDING**).
 
-**Phase 1 cleanup: DONE** (separate commit): `tests/test_integration_phase1.py`, `ARCHITECTURE.md`, `CHANGELOG.md`.
+**Verification executed after local Phase 9 reliability corrections:**
+- `.\.venv\Scripts\python.exe -m pytest -q`: **383 passed** (including **19 passed** in `tests/test_comparison.py`).
+- `.\.venv\Scripts\python.exe -m compileall -q ...`: exit code `0`.
+- `git diff --check`: clean (no whitespace/conflict errors).
+- Pre-existing untracked backup file `simulator/rendering.py.backup` remains untouched.
 
-**Phase 2 – 2D Driving Simulator: IMPLEMENTED, NOT YET SIGNED OFF.**
-Implemented: road geometry (straight / constant curvature), kinematic bicycle model (rear axle, explicit Euler,
-steering clamp), noise-free lane sensor, telemetry + CSV saving, simulation engine with a pluggable `Controller`
-interface, Pygame viewer and keyboard launcher (`python -m simulator.manual_drive`).
-
-Verification actually performed (development sandbox, no internet, no pytest/pygame/streamlit installed):
-- All test functions were run with a throwaway pytest stand-in: 141 passed, 2 failed, 1 skipped.
-  The 2 failures are only `import pygame` / `import streamlit` in `test_health.py` (not installed in the sandbox).
-  The skip is the headless Pygame renderer test (needs Pygame).
-- The viewer and launcher code paths were executed against a fake `pygame` module only to catch Python errors.
-
-**Still required on the Windows machine before Phase 2 can be marked complete:**
-1. `python -m pytest` with real pytest (all tests, including the headless renderer test, must pass).
-2. `python -m simulator.manual_drive` and visual confirmation: road, two boundaries, dashed centreline, vehicle
-   orientation, HUD values, keyboard steering, early termination when leaving the road.
-3. Optional: `python -m simulator.manual_drive --curvature 0.01`.
-
-The Pygame renderer has NOT been visually verified.
+> **Important disclaimer:** TrustDrive is a simplified 2D software-in-the-loop proof of concept using synthetic scenarios and illustrative prototype thresholds/tolerances. It is **not** certified and **not** production-ready.
 
 ## 6. Existing Architecture
 
-- `simulator/` – `road.py`, `vehicle_model.py`, `sensor.py`, `telemetry.py`, `engine.py`, `rendering.py`, `manual_drive.py`.
-- `controller/` – `base.py` (`Controller` interface only; no LKA controllers yet).
-- `scenarios/` – Scenario generation (empty, later phase).
-- `faults/` – Fault injection (empty, later phase).
-- `validation/` – Safety validation (empty, later phase).
-- `analysis/` – Results analysis (empty, later phase).
-- `utils/` – Shared configuration, models and logging.
-- `tests/` – Automated tests.
-- `data/` – Scenario and result storage.
-- `app.py` – Streamlit interface (does not use the simulator yet).
+- `utils/` – `config.py` (`SimulationConfig`, `DEFAULT_CONFIG`), `data_models.py`, `logger.py`.
+- `simulator/` – `road.py`, `vehicle_model.py`, `sensor.py`, `telemetry.py` (`TELEMETRY_COLUMNS` + `FAULT_TELEMETRY_COLUMNS`), `engine.py`, lazy Pygame `rendering.py` / `manual_drive.py`.
+- `controller/` – `base.py`, `_common.py`, `baseline_lka.py` + `run_baseline.py`, `candidate_lka.py` + `run_candidate.py`.
+- `scenarios/` – `presets.py` (`S1`–`S6`), `generator.py` (540-combo grid + seeded random), `serialization.py`.
+- `faults/` – `config.py`, `models.py` (`SensorBiasFault`, `MissingDataFault`, `SignalDelayFault`, `FaultInjectionConfig`), `injector.py`, `sensor.py`.
+- `analysis/` – `risk_config.py` (`R = 100 * (0.40*S + 0.25*L + 0.15*E + 0.20*P)`), `risk_models.py`, `risk_engine.py`.
+- `validation/` – `oracle_config.py`, `oracle_models.py` (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`), `safety_oracle.py`.
+- `comparison/` – `config.py`, `models.py`, `metrics.py`, `comparator.py` (pure comparison + fairness), `runner.py`, `run_comparison.py`, lazy `__init__.py`.
+- `tests/` – Automated pytest suite (383 tests passing).
+- `data/` – Scenario JSONs (`data/scenarios/`), telemetry CSVs (`data/results/`), optional comparison JSONs (`data/comparisons/`).
+- `app.py` – Minimal Phase 1 Streamlit page (dashboard integration deferred to Phase 11).
 
-See `ARCHITECTURE.md` for dependency rules, coordinate frames, equations, data flow and extension points.
+See `ARCHITECTURE.md` for complete dependency isolation rules, coordinate conventions, equations, and Phase 1–9 design details.
 
-### Phase 2 implementation decisions
-- Reference point is the rear axle; steering positive = left; explicit Euler at `time_step_s`; constant speed.
-- `SimulationConfig` gained `max_steering_angle_rad = 0.5` and `offroad_margin_m = 0.5` (illustrative, backward compatible).
-- Off-road termination is a simplified rear-axle check only:
-  `abs(lateral_error) > lane_width / 2 + offroad_margin_m` (ignores vehicle body dimensions).
-- Telemetry columns: `time_s, x_m, y_m, heading_rad, speed_mps, lateral_error_m, heading_error_rad, sensor_valid,
-  steering_angle_rad`. Row = state and observation at `t_k` plus the steering applied from `t_k`; the final row is the
-  terminal state and repeats the last steering command; N steps give N + 1 rows.
-- `LaneSensor.observe` is the single hook where Phase 4 sensor faults should be inserted. Invalid values raise
-  `ValueError`; they are never replaced by zero.
-- Pygame is imported lazily and only by `rendering.py` / `manual_drive.py`; `import simulator` never needs Pygame.
-- Test doubles (`ConstantSteering`, `SimpleFeedback`) live in `tests/` and are NOT LKA controllers.
-- `wrap_angle` lives in `simulator/road.py` and is shared with the vehicle model (single implementation).
-
-### Known limitations (Phase 2)
-- Speed is constant; no tyre slip, actuator delay or body dimensions; roads are straight or constant curvature only.
-- On a curved road `Road.project` returns an arc length that wraps after half a lap (used only for drawing).
-- Keyboard steering is rate-limited for smooth manual testing and runs at about `1 / time_step_s` frames per second.
-- `road_type` is still only checked as non-empty.
+### Known limitations
+- **Simulation & vehicle physics:** Constant forward speed; rear-axle kinematic bicycle model; no tyre slip, vehicle body dimensions, or actuator dynamics; straight and constant-curvature roads only; simplified rear-axle off-road check (`|lateral_error| > lane_width/2 + offroad_margin_m`).
+- **Controllers:** Both Baseline LKA and Candidate LKA are speed-independent (speed validated only) and fall back to `0.0` rad neutral steering when `sensor_valid=False` (which does not guarantee safety).
+- **Risk, Oracle, and Comparison:** Thresholds, factor weights/scales, and tie tolerances (`risk_tie_tolerance=0.5`, `tradeoff_rel_threshold=0.05`) are illustrative prototype settings—not automotive standards or certification criteria.
+- **Comparison serialization & CLI:** `comparison/` provides JSON serialization (`.to_dict()` / `save_comparison_json()`) without typed `from_dict()` / `load_comparison_json()` deserialization yet; `summarize_batch()` allows duplicate `scenario_id` entries when constructed manually; `comparison/run_comparison.py` has no `--faults` flag and ignores `--scenario-id` when combined with `--preset` or `--all-presets`.
+- **Pending UI & release gating:** `app.py` is still the Phase 1 stub; suite-level release gates belong to Phase 10.
 
 ## 7. Important Development Rules
 
@@ -120,12 +110,13 @@ Do not introduce physical hardware implementation into the current scope.
 
 ## 9. Next Step
 
-1. Complete the Phase 2 local verification listed in section 5, then mark Phase 2 complete in `PROJECT_STATUS.md`.
-2. Phase 3 has not been specified. Likely direction (an expectation, not a requirement): baseline and candidate LKA
-   controllers implementing `controller.base.Controller`, plus scenario generation. Do not begin Phase 3 until its
-   specification and acceptance criteria are agreed.
+1. Review and commit the local Phase 9 reliability corrections on branch `phase-2-simulation` (keep `simulator/rendering.py.backup` untouched and outside Phase commits).
+2. Upcoming pending phases (do not implement until specifications are planned and approved):
+   - **Phase 10:** Release gates & suite-level release recommendation (**PENDING**).
+   - **Phase 11:** Streamlit dashboard integration in `app.py` (**PENDING**).
+   - **Phase 12:** Final end-to-end validation, documentation, and demo polish (**PENDING**).
 
-Git: Phase 1 cleanup and Phase 2 are separate commits; keep later phases equally separate.
+Keep phase commits clean and separated per phase.
 
 ## 10. AI Handover Instructions
 

@@ -498,52 +498,69 @@ class ControllerComparator:
 
         b_df = baseline_result.telemetry
         c_df = candidate_result.telemetry
+        b_is_error = baseline_result.simulation_status == SimulationStatus.ERROR
+        c_is_error = candidate_result.simulation_status == SimulationStatus.ERROR
         b_fault_cols = all(col in b_df.columns for col in _FAULT_COLS)
         c_fault_cols = all(col in c_df.columns for col in _FAULT_COLS)
-        if len(b_df) >= 2 and len(c_df) >= 2 and b_fault_cols != c_fault_cols:
-            raise UnfairComparisonError(
-                "Fairness violation: fault telemetry column presence differs between Baseline and Candidate."
-            )
+        if not (b_is_error or c_is_error):
+            if len(b_df) >= 2 and len(c_df) >= 2 and b_fault_cols != c_fault_cols:
+                raise UnfairComparisonError(
+                    "Fairness violation: fault telemetry column presence differs between Baseline and Candidate."
+                )
 
-        b_init = _extract_initial_sample(b_df, b_fault_cols)
-        c_init = _extract_initial_sample(c_df, c_fault_cols)
-        if b_init is not None and c_init is not None:
-            labels = (
-                "initial time_s",
-                "initial x_m",
-                "initial y_m",
-                "initial heading_rad",
-                "initial speed_mps",
-                "initial lateral_error",
-                "initial heading_error",
-                "time_step_s",
-            )
-            for label, b_val, c_val in zip(labels, b_init, c_init):
-                if not math.isclose(b_val, c_val, rel_tol=1e-9, abs_tol=_FAIRNESS_TOL):
-                    raise UnfairComparisonError(
-                        f"Fairness violation: {label} differs between Baseline ({b_val}) "
-                        f"and Candidate ({c_val})."
+        # Validate each non-ERROR run's own time grid and COMPLETED duration independently
+        # so ERROR runs with corrupted timestamps reach fail-closed evaluation while unfair
+        # COMPLETED runs are never accepted silently.
+        expected_dur = self._sim_config.num_steps * self._sim_config.time_step_s
+        run_times: Dict[str, Optional[np.ndarray]] = {}
+        for label, run_res, df_item, is_err in (
+            ("Baseline", baseline_result, b_df, b_is_error),
+            ("Candidate", candidate_result, c_df, c_is_error),
+        ):
+            t_arr: Optional[np.ndarray] = None
+            if not is_err and "time_s" in df_item.columns and len(df_item) >= 2:
+                try:
+                    parsed_t = pd.to_numeric(df_item["time_s"], errors="raise").to_numpy(
+                        dtype=np.float64
                     )
+                except (TypeError, ValueError):
+                    parsed_t = None
+                if parsed_t is not None and np.all(np.isfinite(parsed_t)):
+                    t_arr = parsed_t
+                    dt_arr = np.diff(t_arr)
+                    if not np.allclose(
+                        dt_arr, self._sim_config.time_step_s, rtol=1e-9, atol=_FAIRNESS_TOL
+                    ):
+                        raise UnfairComparisonError(
+                            f"Fairness violation: {label} telemetry intervals do not uniformly match "
+                            f"SimulationConfig.time_step_s ({self._sim_config.time_step_s} s)."
+                        )
+            run_times[label] = t_arr
 
-            b_times = pd.to_numeric(b_df["time_s"], errors="raise").to_numpy(dtype=np.float64)
-            c_times = pd.to_numeric(c_df["time_s"], errors="raise").to_numpy(dtype=np.float64)
-            if np.all(np.isfinite(b_times)) and np.all(np.isfinite(c_times)):
-                b_dt = np.diff(b_times)
-                c_dt = np.diff(c_times)
-                if not np.allclose(
-                    b_dt, self._sim_config.time_step_s, rtol=1e-9, atol=_FAIRNESS_TOL
-                ):
-                    raise UnfairComparisonError(
-                        f"Fairness violation: Baseline telemetry intervals do not uniformly match "
-                        f"SimulationConfig.time_step_s ({self._sim_config.time_step_s} s)."
-                    )
-                if not np.allclose(
-                    c_dt, self._sim_config.time_step_s, rtol=1e-9, atol=_FAIRNESS_TOL
-                ):
-                    raise UnfairComparisonError(
-                        f"Fairness violation: Candidate telemetry intervals do not uniformly match "
-                        f"SimulationConfig.time_step_s ({self._sim_config.time_step_s} s)."
-                    )
+        if not (b_is_error or c_is_error):
+            b_init = _extract_initial_sample(b_df, b_fault_cols)
+            c_init = _extract_initial_sample(c_df, c_fault_cols)
+            if b_init is not None and c_init is not None:
+                labels = (
+                    "initial time_s",
+                    "initial x_m",
+                    "initial y_m",
+                    "initial heading_rad",
+                    "initial speed_mps",
+                    "initial lateral_error",
+                    "initial heading_error",
+                    "time_step_s",
+                )
+                for label, b_val, c_val in zip(labels, b_init, c_init):
+                    if not math.isclose(b_val, c_val, rel_tol=1e-9, abs_tol=_FAIRNESS_TOL):
+                        raise UnfairComparisonError(
+                            f"Fairness violation: {label} differs between Baseline ({b_val}) "
+                            f"and Candidate ({c_val})."
+                        )
+
+            b_times = run_times["Baseline"]
+            c_times = run_times["Candidate"]
+            if b_times is not None and c_times is not None:
                 common_len = min(len(b_times), len(c_times))
                 if not np.allclose(
                     b_times[:common_len], c_times[:common_len], rtol=1e-9, atol=_FAIRNESS_TOL
@@ -563,26 +580,27 @@ class ControllerComparator:
                         f"Fairness violation: both runs COMPLETED with different durations "
                         f"({b_dur:.4f} s vs {c_dur:.4f} s)."
                     )
-                expected_dur = self._sim_config.num_steps * self._sim_config.time_step_s
-                if (
-                    baseline_result.simulation_status == SimulationStatus.COMPLETED
-                    and not math.isclose(b_dur, expected_dur, rel_tol=1e-9, abs_tol=_FAIRNESS_TOL)
-                ):
+
+        for label, run_res, is_err in (
+            ("Baseline", baseline_result, b_is_error),
+            ("Candidate", candidate_result, c_is_error),
+        ):
+            t_arr = run_times[label]
+            if (
+                not is_err
+                and run_res.simulation_status == SimulationStatus.COMPLETED
+                and t_arr is not None
+            ):
+                dur = float(t_arr[-1] - t_arr[0])
+                if not math.isclose(dur, expected_dur, rel_tol=1e-9, abs_tol=_FAIRNESS_TOL):
                     raise UnfairComparisonError(
-                        f"Fairness violation: Baseline run COMPLETED with duration {b_dur:.4f} s, "
-                        f"expected {expected_dur:.4f} s from SimulationConfig."
-                    )
-                if (
-                    candidate_result.simulation_status == SimulationStatus.COMPLETED
-                    and not math.isclose(c_dur, expected_dur, rel_tol=1e-9, abs_tol=_FAIRNESS_TOL)
-                ):
-                    raise UnfairComparisonError(
-                        f"Fairness violation: Candidate run COMPLETED with duration {c_dur:.4f} s, "
+                        f"Fairness violation: {label} run COMPLETED with duration {dur:.4f} s, "
                         f"expected {expected_dur:.4f} s from SimulationConfig."
                     )
 
         if (
-            scenario is None
+            not (b_is_error or c_is_error)
+            and scenario is None
             and b_fault_cols
             and c_fault_cols
             and len(b_df) >= 2

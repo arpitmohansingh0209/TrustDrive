@@ -144,6 +144,10 @@ def extract_run_metrics(
 
     df = result.telemetry
     fault_cols_present = all(col in df.columns for col in _FAULT_COLS)
+    expected_duration_s = sim_config.num_steps * sim_config.time_step_s
+    denom_duration_s = (
+        expected_duration_s if expected_duration_s > 0.0 else sim_config.duration_s
+    )
 
     if not decision.data_sufficient or assessment is None:
         sample_count = int(len(df))
@@ -155,7 +159,7 @@ def extract_run_metrics(
                     duration_s = _clean_zero(float(times[-1] - times[0]))
             except (TypeError, ValueError):
                 duration_s = 0.0
-        completion_fraction = _clamp01(duration_s / sim_config.duration_s)
+        completion_fraction = _clamp01(duration_s / denom_duration_s)
         return RunMetrics(
             simulation_status=result.simulation_status,
             sample_count=sample_count,
@@ -214,7 +218,6 @@ def extract_run_metrics(
         summary.offroad_limit_m - summary.max_abs_lateral_error_m
     )
 
-    expected_duration_s = sim_config.num_steps * sim_config.time_step_s
     completion_fraction = (
         1.0
         if result.simulation_status == SimulationStatus.COMPLETED
@@ -222,11 +225,7 @@ def extract_run_metrics(
             math.isclose(summary.duration_s, sim_config.duration_s, rel_tol=1e-9, abs_tol=1e-9)
             or math.isclose(summary.duration_s, expected_duration_s, rel_tol=1e-9, abs_tol=1e-9)
         )
-        else _clamp01(
-            summary.duration_s / expected_duration_s
-            if expected_duration_s > 0.0
-            else summary.duration_s / sim_config.duration_s
-        )
+        else _clamp01(summary.duration_s / denom_duration_s)
     )
 
     fault_activated, first_fault_time_s, first_fault_idx = _extract_fault_activation(

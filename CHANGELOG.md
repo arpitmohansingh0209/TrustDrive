@@ -26,7 +26,13 @@ None.
 ### Important technical changes
 - Guarantees identical scenario, simulation, controller-limit, and fault-injection conditions across paired Baseline and Candidate runs, raising `UnfairComparisonError` on mismatched custom controller configurations or unfair pre-executed runs.
 - Preserves Phase 7 risk formula and Phase 8 Safety Oracle thresholds unchanged, omits non-meaningful Exposure `E` comparisons when durations or data validity differ (`exposure_comparable=False`), extracts per-run fault activation state and first activation timestamp (`fault_activated`, `first_fault_activation_time_s`), preserves decisive winner metrics and `final_abs_heading_error_rad` / `min_offroad_margin_m` visibility in trade-offs, enforces full telemetry interval, `COMPLETED` duration, and `scenario=None` fairness checks, and emits an explicit safety warning whenever both controllers receive `BLOCK_RELEASE`.
-- Verified with `.\.venv\Scripts\python.exe -m pytest -q`: **381 passed**, `compileall` exited 0, and `git diff --check` clean.
+- **Local post-review reliability corrections (uncommitted on `phase-2-simulation` above `b8b7de5`):**
+  - Updated `comparison/comparator.py` so pre-executed `SimulationStatus.ERROR` runs route cleanly to fail-closed `SafetyOracle` evaluation even when telemetry timestamps are non-uniform or corrupted, while non-`ERROR` `COMPLETED` runs still strictly enforce interval uniformity and expected simulation duration.
+  - Updated `comparison/models.py` (`_clean_json_value()` / `_clean_json_mapping()`) to recursively validate nested mappings, lists, and tuples and reject `NaN`/`Inf` at any depth.
+  - Updated `comparison/metrics.py` to use `expected_duration_s = num_steps * time_step_s` consistently as the `completion_fraction` denominator for both valid and `ERROR` runs.
+  - Expanded `tests/test_comparison.py` (to 19 tests) covering mid-run `ERROR` (`>= 2` samples), `ERROR` with corrupted timestamps, disabled faults / `disabled_scenario_ids`, `COMPLETED` `both_blocked=True`, nested non-finite values, and `BatchComparisonSummary` JSON serialization.
+  - Updated `PHASE_COMMANDS.md`, `ARCHITECTURE.md`, `PROJECT_STATUS.md`, `CHANGELOG.md`, and `HANDOVER.md` (with Phases 10, 11, and 12 marked pending; prototype is not certified or production-ready).
+- Verified after corrections with `.\.venv\Scripts\python.exe -m pytest -q`: **383 passed** (`19 passed` in `tests/test_comparison.py`), `compileall` exited 0, and `git diff --check` clean.
 
 ## Phase 8 – Safety Oracle
 

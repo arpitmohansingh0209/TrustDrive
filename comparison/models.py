@@ -66,17 +66,35 @@ def _require_positive_int(name: str, value: Any) -> int:
     return val
 
 
+def _clean_json_value(path: str, value: Any) -> Any:
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise ComparisonValidationError(f"{path} must be finite, got {value!r}")
+        return 0.0 if value == 0.0 else value
+    if isinstance(value, Mapping):
+        return {
+            str(k): _clean_json_value(f"{path}[{k!r}]", v)
+            for k, v in value.items()
+        }
+    if isinstance(value, list):
+        return [
+            _clean_json_value(f"{path}[{idx}]", item)
+            for idx, item in enumerate(value)
+        ]
+    if isinstance(value, tuple):
+        return tuple(
+            _clean_json_value(f"{path}[{idx}]", item)
+            for idx, item in enumerate(value)
+        )
+    return value
+
+
 def _clean_json_mapping(name: str, value: Optional[Mapping[str, Any]]) -> Optional[Dict[str, Any]]:
     if value is None:
         return None
     if not isinstance(value, Mapping):
         raise TypeError(f"{name} must be a mapping or None, got {type(value).__name__}")
-    cleaned: Dict[str, Any] = {}
-    for k, v in value.items():
-        if isinstance(v, float) and not math.isfinite(v):
-            raise ComparisonValidationError(f"{name}[{k!r}] must be finite, got {v!r}")
-        cleaned[str(k)] = v
-    return cleaned
+    return _clean_json_value(name, value)
 
 
 @dataclass(frozen=True)

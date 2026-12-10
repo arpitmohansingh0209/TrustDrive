@@ -63,7 +63,13 @@ from scenarios import (
 from simulator import TELEMETRY_COLUMNS, run_simulation
 from utils.config import DEFAULT_CONFIG, SimulationConfig
 from utils.data_models import Observation, ScenarioConfig, SimulationResult, SimulationStatus
-from validation import SafetyDecision, SafetyOracle, SafetyOutcome, evaluate_run_safety
+from validation import (
+    SafetyDecision,
+    SafetyOracle,
+    SafetyOracleConfig,
+    SafetyOutcome,
+    evaluate_run_safety,
+)
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 SHORT = SimulationConfig(duration_s=5.0)
@@ -1081,3 +1087,181 @@ def test_lazy_export_isolation_controller_comparator():
         check=False,
     )
     assert proc.returncode == 0, proc.stderr or proc.stdout
+
+
+class _MidRunCrashingController(Controller):
+    def __init__(self, fail_step: int = 25, name: str = "mid_crash_ctrl") -> None:
+        self._fail_step = fail_step
+        self._name = name
+        self._step = 0
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def reset(self) -> None:
+        self._step = 0
+
+    def steer(self, observation: Observation, speed_mps: float) -> float:
+        if self._step >= self._fail_step:
+            return float("nan")
+        self._step += 1
+        return 0.0
+
+
+def test_audit_midrun_error_corrupted_error_timestamps_and_expected_duration_denom():
+    s4 = get_preset("S4")
+
+    # 1. Mid-run ERROR after 25 valid steps -> >= 2 telemetry samples, fail-closed BLOCK_RELEASE
+    comp_mid = compare_scenario(
+        s4,
+        sim_config=SHORT,
+        candidate_controller=_MidRunCrashingController(fail_step=25),
+    )
+    assert comp_mid.winner == ComparisonWinner.BASELINE
+    assert comp_mid.winner_basis == "run_validity"
+    assert comp_mid.candidate.metrics.simulation_status == SimulationStatus.ERROR
+    assert comp_mid.candidate.metrics.sample_count == 25
+    assert comp_mid.candidate.metrics.duration_s == pytest.approx(24 * SHORT.time_step_s)
+    expected_denom = SHORT.num_steps * SHORT.time_step_s
+    assert comp_mid.candidate.metrics.completion_fraction == pytest.approx(
+        (24 * SHORT.time_step_s) / expected_denom
+    )
+    assert comp_mid.candidate.metrics.data_sufficient is False
+    assert comp_mid.candidate.safety_decision.outcome == SafetyOutcome.BLOCK_RELEASE
+    assert comp_mid.candidate.metrics.fault_activated is None
+
+    # Consistent expected_duration_s denominator when duration_s is not an exact dt multiple
+    non_mult = SimulationConfig(time_step_s=0.02, duration_s=0.07)  # num_steps=4 -> 0.08 s
+    res_bad_steps = run_simulation(s4, _MidRunCrashingController(fail_step=3), config=non_mult)
+    assert res_bad_steps.simulation_status == SimulationStatus.ERROR
+    dec_bad = evaluate_run_safety(res_bad_steps, s4, fail_closed=True)
+    m_err = extract_run_metrics(res_bad_steps, dec_bad, None, sim_config=non_mult)
+    assert m_err.completion_fraction == pytest.approx(0.04 / 0.08)
+
+    # 2. ERROR with corrupted / non-uniform timestamps reaches fail-closed evaluation
+    res_b_ok = run_simulation(s4, BaselineLKAController(), config=SHORT)
+    res_c_ok = run_simulation(s4, CandidateLKAController(), config=SHORT)
+    df_corrupt = res_c_ok.telemetry.iloc[:5].copy()
+    df_corrupt["time_s"] = [0.0, 0.05, 0.04, 0.20, 0.25]  # non-uniform & non-monotonic
+    res_c_corrupt_err = SimulationResult(
+        scenario_id="S4",
+        controller_name="corrupt_err",
+        telemetry=df_corrupt,
+        simulation_status=SimulationStatus.ERROR,
+    )
+    comp_corrupt = compare_runs(res_b_ok, res_c_corrupt_err, s4, sim_config=SHORT)
+    assert comp_corrupt.winner == ComparisonWinner.BASELINE
+    assert comp_corrupt.winner_basis == "run_validity"
+    assert comp_corrupt.candidate.safety_decision.outcome == SafetyOutcome.BLOCK_RELEASE
+    assert comp_corrupt.candidate.metrics.data_sufficient is False
+
+    # 3. Unfair COMPLETED run paired with ERROR run is still rejected
+    with pytest.raises(UnfairComparisonError, match="expected 30.0000 s"):
+        compare_runs(res_b_ok, res_c_corrupt_err, s4, sim_config=DEFAULT_CONFIG)
+
+    df_bad_completed = res_b_ok.telemetry.copy()
+    df_bad_completed.loc[2:, "time_s"] = df_bad_completed.loc[2:, "time_s"] + 0.03
+    res_b_bad_dt = SimulationResult(
+        scenario_id="S4",
+        controller_name="bad_dt_completed",
+        telemetry=df_bad_completed,
+        simulation_status=SimulationStatus.COMPLETED,
+    )
+    with pytest.raises(UnfairComparisonError, match="uniformly match"):
+        compare_runs(res_b_bad_dt, res_c_corrupt_err, s4, sim_config=SHORT)
+
+
+def test_audit_disabled_faults_completed_both_blocked_nested_nan_and_batch_json(tmp_path):
+    s4 = get_preset("S4")
+    clean = compare_scenario(s4, sim_config=SHORT)
+
+    # 1. Disabled FaultInjectionConfig & disabled_scenario_ids
+    disabled_cfg = FaultInjectionConfig(
+        faults=(SensorBiasFault(lateral_bias_m=0.50),),
+        enabled=False,
+        name="disabled_profile",
+    )
+    comp_disabled = compare_scenario(s4, faults=disabled_cfg, sim_config=SHORT)
+    assert comp_disabled.conditions.faults_configured is True
+    assert comp_disabled.conditions.faults_enabled_for_scenario is False
+    assert comp_disabled.baseline.metrics.fault_columns_present is True
+    assert comp_disabled.baseline.metrics.fault_activated is False
+    assert comp_disabled.candidate.metrics.fault_activated is False
+    assert comp_disabled.baseline.metrics.risk_score == pytest.approx(
+        clean.baseline.metrics.risk_score
+    )
+
+    disabled_s4_cfg = FaultInjectionConfig(
+        faults=(SensorBiasFault(lateral_bias_m=0.50),),
+        enabled=True,
+        disabled_scenario_ids=("S4",),
+        name="skip_s4_profile",
+    )
+    comp_skip_s4 = compare_scenario(s4, faults=disabled_s4_cfg, sim_config=SHORT)
+    assert comp_skip_s4.conditions.faults_configured is True
+    assert comp_skip_s4.conditions.faults_enabled_for_scenario is False
+    assert comp_skip_s4.baseline.metrics.fault_activated is False
+    assert comp_skip_s4.candidate.metrics.fault_activated is False
+
+    # 2. Both COMPLETED and both receiving BLOCK_RELEASE
+    strict_block_oracle = SafetyOracleConfig(pass_max_risk_score=5.0, block_min_risk_score=10.0)
+    comp_both_blk = compare_scenario(s4, oracle_config=strict_block_oracle)
+    assert comp_both_blk.baseline.metrics.simulation_status == SimulationStatus.COMPLETED
+    assert comp_both_blk.candidate.metrics.simulation_status == SimulationStatus.COMPLETED
+    assert comp_both_blk.both_blocked is True
+    assert comp_both_blk.baseline.safety_decision.outcome == SafetyOutcome.BLOCK_RELEASE
+    assert comp_both_blk.candidate.safety_decision.outcome == SafetyOutcome.BLOCK_RELEASE
+    assert comp_both_blk.winner == ComparisonWinner.CANDIDATE
+    assert comp_both_blk.winner_basis == "risk_score"
+    assert comp_both_blk.risk_and_oracle.exposure_comparable is True
+    assert comp_both_blk.risk_and_oracle.exposure_invariant is True
+    assert "BLOCK_RELEASE" in comp_both_blk.explanation
+    assert "neither controller is safe to release" in comp_both_blk.explanation
+
+    # 3. Recursive nested NaN / +Inf / -Inf rejection in _clean_json_mapping
+    cond = _synthetic_conditions(duration_s=10.0)
+    base_kwargs = cond.to_dict()
+    for bad_val in (float("nan"), float("inf"), float("-inf")):
+        nested_bad = (
+            {"fault_type": "sensor_bias", "activation": {"thresholds": [0.1, (bad_val,)]}},
+        )
+        bad_kwargs = dict(base_kwargs, fault_specs=nested_bad)
+        with pytest.raises(ComparisonValidationError, match="must be finite"):
+            ExecutionConditions(**bad_kwargs)
+
+    ev_ok = _build_synthetic_evaluation(role="baseline")
+    with pytest.raises(ComparisonValidationError, match="must be finite"):
+        ControllerRunEvaluation(
+            role="baseline",
+            controller_name="bad_cfg_ctrl",
+            controller_config={"gains": {"inner": [1.0, float("nan")]}},
+            metrics=ev_ok.metrics,
+            risk_assessment=ev_ok.risk_assessment,
+            safety_decision=ev_ok.safety_decision,
+        )
+
+    # Valid nested container structures remain supported
+    valid_nested = ControllerRunEvaluation(
+        role="baseline",
+        controller_name="ok_cfg_ctrl",
+        controller_config={"gains": {"inner": [1.0, (2, "ok", None, True)]}},
+        metrics=ev_ok.metrics,
+        risk_assessment=ev_ok.risk_assessment,
+        safety_decision=ev_ok.safety_decision,
+    )
+    assert valid_nested.controller_config is not None
+
+    # 4. BatchComparisonSummary JSON serialization (allow_nan=False) including None optionals
+    comp_tie = compare_scenario(get_preset("S1"), sim_config=SHORT)
+    comp_mid = compare_scenario(
+        s4, sim_config=SHORT, candidate_controller=_MidRunCrashingController(fail_step=25)
+    )
+    batch = ControllerComparator.summarize_batch([comp_tie, comp_mid, comp_disabled])
+    batch_dumped = json.dumps(batch.to_dict(), allow_nan=False)
+    batch_loaded = json.loads(batch_dumped)
+    assert batch_loaded["total_scenarios"] == 3
+    assert batch_loaded["worst_risk_regression"] is None
+    batch_path = save_comparison_json(batch, comparisons_dir=tmp_path)
+    assert batch_path.exists()
+    assert json.loads(batch_path.read_text(encoding="utf-8"))["total_scenarios"] == 3
