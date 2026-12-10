@@ -1,6 +1,27 @@
 # Changelog
 
-Phase 1 cleanup and Phase 2 are kept in separate sections (and separate Git commits).
+Phase 1 cleanup, Phase 2, and Phase 3 are kept in separate sections.
+
+## Phase 3 – Baseline LKA controller
+
+### New files
+- `controller/baseline_lka.py`: `BaselineLKAConfig` and `BaselineLKAController` implementing `controller.base.Controller`.
+- `controller/run_baseline.py`: headless CLI demo runner (`python -m controller.run_baseline`).
+- `tests/test_baseline_lka.py`: unit, closed-loop straight/curved road, determinism, architecture-independence, and CLI tests (40 tests).
+- `PHASE_3_PROGRESS.md`: incremental Phase 3 checkpoint and recovery log.
+
+### Modified files
+- `controller/__init__.py`: exported `BaselineLKAConfig` and `BaselineLKAController`.
+- `PROJECT_STATUS.md`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`.
+
+### Deleted files
+None.
+
+### Important technical changes
+- Speed-independent, two-term proportional feedback controller using lateral and heading errors: `steering = clamp(-(k_lat * lateral_error + k_heading * wrap_angle(heading_error)), -limit, +limit)`.
+- Default tuned gains (`k_lat = 0.15` rad/m, `k_heading = 1.2` rad/rad, `max_steering_angle_rad = 0.5` rad) verified on straight and constant-curvature roads without severe oscillation.
+- Input validation rejects non-`Observation` arguments, non-bool `sensor_valid`, negative or non-finite `speed_mps` (validated, though speed is not used in the steering formula), and non-finite error inputs; `sensor_valid=False` uses a neutral steering fallback (`0.0` rad).
+- Verified with `pytest -q`: **185 passed in 8.28s** and `python -m compileall -q controller simulator utils`.
 
 ## Phase 2 – 2D driving simulator
 

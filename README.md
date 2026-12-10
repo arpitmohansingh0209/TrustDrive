@@ -9,7 +9,7 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phase 1 complete; Phase 2 (2D simulator) implemented and locally verified on Windows (145 tests passed). See `PROJECT_STATUS.md`.
+**Current status:** Phase 1 complete; Phase 2 (2D simulator) verified; Phase 3 (Baseline LKA controller) complete and verified on Windows (185 tests passed). See `PROJECT_STATUS.md`.
 Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
 
 ## Units and sign conventions
@@ -88,6 +88,25 @@ print(result.simulation_status, result.telemetry.tail())
 Telemetry columns: `time_s, x_m, y_m, heading_rad, speed_mps, lateral_error_m, heading_error_rad, sensor_valid,
 steering_angle_rad`. Save with `simulator.save_result_csv(result)`.
 
+## Running the baseline LKA controller (Phase 3)
+
+`controller/baseline_lka.py` provides `BaselineLKAController` (implementing `controller.base.Controller`) and `BaselineLKAConfig`. It is a speed-independent, two-term proportional feedback controller using lateral and heading errors to compute bounded corrective steering in radians:
+
+```text
+steering = clamp(-(k_lat * lateral_error + k_heading * wrap_angle(heading_error)),
+                 -max_steering_angle_rad, +max_steering_angle_rad)
+```
+
+Default tuned gains are `k_lat = 0.15` rad/m, `k_heading = 1.2` rad/rad, and `max_steering_angle_rad = 0.5` rad. `speed_mps` is validated by the controller (negative and non-finite values are rejected), but speed is currently not used in the steering calculation. If `observation.sensor_valid` is `False`, the controller uses a neutral steering fallback of `0.0` rad (neutral steering does not guarantee vehicle safety).
+
+Run a headless baseline simulation from the `TrustDrive` folder (no Pygame needed):
+
+```powershell
+python -m controller.run_baseline
+python -m controller.run_baseline --curvature 0.01 --lateral -0.8 --heading 0.05
+python -m controller.run_baseline --save-csv
+```
+
 ## Using VS Code
 
 1. *File → Open Folder…* and choose the `TrustDrive` folder.
@@ -100,7 +119,7 @@ steering_angle_rad`. Save with `simulator.save_result_csv(result)`.
 | Folder | Purpose |
 |---|---|
 | `simulator/` | Road, vehicle model, sensor, telemetry, engine, Pygame viewer (Phase 2) |
-| `controller/` | `Controller` interface (Phase 2); LKA controllers come later |
+| `controller/` | `Controller` interface (Phase 2) and `BaselineLKAController` + CLI runner (Phase 3) |
 | `scenarios/` | Scenario generation and loading |
 | `faults/` | Fault injection |
 | `validation/` | Safety Oracle and test requirements |

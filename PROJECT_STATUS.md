@@ -5,7 +5,7 @@
 - **Phase 1 – Project foundation: COMPLETE** (verified locally on Windows; checkpoint `b2ad16e`).
 - **Phase 1 cleanup: COMPLETE** – integration test, `ARCHITECTURE.md`, and `CHANGELOG.md`.
 - **Phase 2 – 2D driving simulator: IMPLEMENTED AND LOCALLY VERIFIED.**
-- Phase 2 is on branch `phase-2-simulation`. Final review and push are pending.
+- **Phase 3 – Baseline LKA controller: COMPLETE** (locally verified on Windows; pending Git review/commit by user).
 
 ## Completed work
 
@@ -23,9 +23,18 @@ Package structure, `SimulationConfig`, data models, logger, minimal Streamlit pa
 - `utils/config.py` – steering limit, off-road margin, and finite-number validation.
 - Tests for road, vehicle model, sensor, telemetry, engine, configuration, and Phase 1/Phase 2 integration.
 
+### Phase 3
+- `controller/baseline_lka.py` – `BaselineLKAConfig` (frozen dataclass) and `BaselineLKAController(Controller)` implementing a two-term proportional feedback controller using lateral and heading errors:
+  `steering = clamp(-(k_lat * lateral_error + k_heading * wrap_angle(heading_error)), -max_steering_angle_rad, +max_steering_angle_rad)`
+  with default tuned gains `k_lat = 0.15` rad/m, `k_heading = 1.2` rad/rad, and `max_steering_angle_rad = 0.5` rad. `speed_mps` is validated (negative and non-finite values are rejected) but is not used in the steering calculation (speed-independent feedback baseline).
+- `controller/__init__.py` – exports `Controller`, `BaselineLKAConfig`, and `BaselineLKAController`.
+- `controller/run_baseline.py` – headless CLI runner (`python -m controller.run_baseline`) using `SimulationEngine` / `run_simulation` without Pygame.
+- `tests/test_baseline_lka.py` – 40 unit, closed-loop straight/curved simulation, determinism, architecture-independence, and CLI tests.
+
 ## Current working features
 
 - Run scenarios using any controller implementing the `Controller` interface, without requiring Pygame.
+- Run autonomous closed-loop lane-keeping simulations with `BaselineLKAController` (`python -m controller.run_baseline`) on straight and constant-curvature roads.
 - Access simulation telemetry as a Pandas DataFrame.
 - Save simulation results as CSV.
 - Drive manually in the Pygame viewer.
@@ -37,12 +46,10 @@ The Streamlit dashboard (`app.py`) still displays only the Phase 1 page.
 
 Verified on the development Windows machine:
 
-- **145 tests passed in 6.63 seconds** using `pytest -v`.
-- `python -m compileall -q simulator controller utils` completed without errors.
-- Pygame simulator launched successfully and its redesigned interface was visually reviewed.
+- **185 tests passed in 8.28 seconds** using `pytest -q` (145 existing Phase 1/2 tests + 40 new Phase 3 tests).
+- `python -m compileall -q controller simulator utils` completed without errors.
+- `python -m controller.run_baseline` verified on straight and curved roads without Pygame.
 - Sensor validation and configuration finite-number tests passed.
-
-A final `git diff --check` and review of the remaining uncommitted changes are still required before pushing.
 
 ## Known issues / limitations
 
@@ -53,11 +60,15 @@ A final `git diff --check` and review of the remaining uncommitted changes are s
 - Arc length from `Road.project` wraps after half a lap on curved roads (drawing only).
 - `road_type` is only checked as non-empty; `from_dict` still hard-codes its required keys.
 - Pygame wheels may be unavailable for the newest Python versions; use Python 3.10–3.12.
+- Baseline LKA is a speed-independent two-term proportional feedback controller using lateral and heading errors without curvature feedforward or integral action:
+  - Curved roads retain a small steady-state lateral offset proportional to curvature (e.g. ~0.196 m at curvature `0.01` 1/m).
+  - `speed_mps` is validated (negative and non-finite values are rejected) but not used in the steering calculation.
+  - When `observation.sensor_valid=False`, the controller applies a neutral steering fallback (`0.0` rad), which does not guarantee vehicle safety.
 
 ## Pending features
 
-LKA controllers, scenario generation, fault injection, Safety Oracle, risk scoring, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
+Candidate LKA controllers, scenario generation, fault injection, Safety Oracle, risk scoring, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
 
 ## Next phase
 
-Phase 3 – Baseline LKA controller. Begin only after Phase 2 final review and sign-off.
+Phase 4 – Candidate LKA controller and comparison.

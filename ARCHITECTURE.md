@@ -4,7 +4,7 @@ Target workflow: generate scenario → run LKA controller → inject fault → d
 behaviour → compare software versions → release recommendation (PASS / REVIEW REQUIRED /
 BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thresholds only.
 
-## Modules (state after Phase 2)
+## Modules (state after Phase 3)
 
 | Module | State | Responsibility |
 |---|---|---|
@@ -18,16 +18,21 @@ BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thre
 | `simulator/engine.py` | Phase 2 | `SimulationEngine`, `run_simulation` |
 | `simulator/rendering.py` | Phase 2 | `Camera` (pure maths), `Renderer` (Pygame, draw-only) |
 | `simulator/manual_drive.py` | Phase 2 | keyboard test launcher: `python -m simulator.manual_drive` |
-| `controller/base.py` | Phase 2 | `Controller` abstract interface (no LKA logic yet) |
+| `controller/base.py` | Phase 2 | `Controller` abstract interface |
+| `controller/baseline_lka.py` | Phase 3 | `BaselineLKAConfig`, `BaselineLKAController` (two-term proportional feedback controller using lateral and heading errors) |
+| `controller/run_baseline.py` | Phase 3 | Headless baseline LKA runner: `python -m controller.run_baseline` |
 | `scenarios/`, `faults/`, `validation/`, `analysis/` | empty packages | later phases |
 | `app.py` | minimal (Phase 1) | Streamlit page; does not use the simulator yet |
 
 ## Dependency rules
 ```
-utils  <-  controller.base  <-  simulator (road, vehicle_model, sensor, telemetry, engine)  <-  simulator.rendering / manual_drive
+utils  <-  controller (base, baseline_lka)  <-  simulator (road, vehicle_model, sensor, telemetry, engine)  <-  simulator.rendering / manual_drive
+                                                ^
+                                     controller.run_baseline (CLI)
 ```
 - `utils` imports from no other TrustDrive package.
-- `controller.base` imports only from `utils`.
+- `controller.base` and `controller.baseline_lka` import only from `utils` (and `controller.base`). They never import `simulator`, Pygame, or Streamlit.
+- `controller.run_baseline` is a standalone CLI entry point that composes `controller.baseline_lka` and `simulator.engine`.
 - `simulator.road` imports nothing from TrustDrive; `vehicle_model` and `sensor` use `road` and `utils`;
   `engine` uses all of them plus `controller.base`.
 - **Only `simulator/rendering.py` and `simulator/manual_drive.py` may use Pygame**, and Pygame is imported
@@ -60,12 +65,18 @@ pointing left of the road direction; positive curvature = left-turning road.
 - **Telemetry rows:** state at `t_k`, the observation at `t_k`, and the steering applied from `t_k`. The final row is
   the terminal state and repeats the last steering command. N steps → N + 1 rows.
 
-## Data flow (Phase 2)
+## Data flow (Phase 2 & Phase 3)
 `ScenarioConfig` → `SimulationEngine` builds `Road`, `LaneSensor`, `KinematicBicycleModel` →
-each step: `LaneSensor.observe(state)` → `Observation` → `Controller.steer(observation, speed)` → steering (rad) →
+each step: `LaneSensor.observe(state)` → `Observation` → `Controller.steer(observation, speed)` (e.g. `BaselineLKAController`) → steering (rad) →
 model clamps and integrates → new `VehicleState` → `TelemetryRecorder` row → … → `SimulationResult`
 (DataFrame + `SimulationStatus`) → CSV in `data/results/`. The Pygame viewer reads the engine state and draws it;
-`manual_drive` supplies keyboard steering to `engine.step`.
+`manual_drive` supplies keyboard steering to `engine.step`, while `controller.run_baseline` runs closed-loop `BaselineLKAController` simulations headlessly.
+
+## Phase 3 baseline controller design
+- **Control law:** two-term proportional feedback controller using lateral and heading errors: `raw = -(k_lat * lateral_error + k_heading * wrap_angle(heading_error))`, clamped to `±max_steering_angle_rad` (default `k_lat = 0.15` rad/m, `k_heading = 1.2` rad/rad, `max_steering_angle_rad = 0.5` rad).
+- **Speed handling:** `speed_mps` is validated on every `steer()` call (negative and non-finite values are rejected), but speed is currently not used in the steering calculation; the baseline controller is speed-independent.
+- **Sensor validity:** when `observation.sensor_valid` is `False`, `BaselineLKAController.steer` applies a neutral steering fallback (`0.0` rad) without trusting the error fields (neutral steering does not guarantee vehicle safety). Non-finite inputs or negative speed raise `TypeError` / `ValueError`.
+- **Engine isolation:** `SimulationEngine` interacts with `BaselineLKAController` solely through `controller.base.Controller`, keeping physics and controller logic decoupled for Phase 4 candidate controllers.
 
 ## Extension points for later phases
 - Sensor faults: wrap or replace `LaneSensor.observe` (it already carries `sensor_valid`).
