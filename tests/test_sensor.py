@@ -34,6 +34,7 @@ def test_sensor_is_noise_free_and_repeatable():
 
 @pytest.mark.parametrize("state", [VehicleState(float("nan"), 0, 0, 10), VehicleState(0, 0, float("nan"), 10),
                                    VehicleState(0, float("inf"), 0, 10)])
+
 def test_non_finite_state_is_rejected_not_zeroed(state):
     with pytest.raises(ValueError):
         LaneSensor(Road(3.5)).observe(state)
@@ -49,3 +50,12 @@ def test_input_types_are_checked():
 def test_sensor_exposes_road():
     road = Road(3.5)
     assert LaneSensor(road).road is road
+
+def test_non_finite_speed_raises():
+    sensor = LaneSensor(Road(3.5))
+
+    with pytest.raises(ValueError):
+        sensor.observe(VehicleState(0, 0, 0, float("nan")))
+
+    with pytest.raises(ValueError):
+        sensor.observe(VehicleState(0, 0, 0, float("inf")))

@@ -47,7 +47,6 @@ class SimulationConfig:
     offroad_margin_m: float = 0.5
 
     def __post_init__(self) -> None:
-        # Reject invalid values early so later phases never run on bad inputs.
         positive_fields = {
             "time_step_s": self.time_step_s,
             "duration_s": self.duration_s,
@@ -56,19 +55,25 @@ class SimulationConfig:
             "default_speed_mps": self.default_speed_mps,
             "max_steering_angle_rad": self.max_steering_angle_rad,
         }
+
         for name, value in positive_fields.items():
             if not isinstance(value, (int, float)) or isinstance(value, bool):
                 raise TypeError(f"{name} must be a number, got {type(value).__name__}")
+            if not math.isfinite(value):
+                raise ValueError(f"{name} must be finite, got {value}")
             if value <= 0:
                 raise ValueError(f"{name} must be greater than 0, got {value}")
-        # Steering of 90 degrees or more would make tan(steering) blow up.
+
         if self.max_steering_angle_rad >= math.pi / 2:
             raise ValueError("max_steering_angle_rad must be less than pi/2")
-        # The off-road margin may be zero, but never negative.
+
         if not isinstance(self.offroad_margin_m, (int, float)) or isinstance(self.offroad_margin_m, bool):
             raise TypeError("offroad_margin_m must be a number")
+        if not math.isfinite(self.offroad_margin_m):
+            raise ValueError("offroad_margin_m must be finite")
         if self.offroad_margin_m < 0:
             raise ValueError(f"offroad_margin_m must be >= 0, got {self.offroad_margin_m}")
+
         if self.time_step_s > self.duration_s:
             raise ValueError("time_step_s must not be larger than duration_s")
 

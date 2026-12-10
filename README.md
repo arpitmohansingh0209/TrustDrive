@@ -9,7 +9,7 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phase 1 complete; Phase 2 (2D simulator) implemented, pending local verification. See `PROJECT_STATUS.md`.
+**Current status:** Phase 1 complete; Phase 2 (2D simulator) implemented and locally verified on Windows (145 tests passed). See `PROJECT_STATUS.md`.
 Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
 
 ## Units and sign conventions
@@ -64,9 +64,9 @@ python -m simulator.manual_drive --curvature -0.01 --speed 15 --lateral 0.5
 ```
 
 Keys: **LEFT / A** steer left, **RIGHT / D** steer right, **SPACE** pause, **R** reset,
-**S** save telemetry CSV to `data/results/`, **ESC** quit. The window shows the road, two lane boundaries,
-the dashed centreline, the vehicle (arrow = heading, dot = rear axle) and a HUD with speed, heading, lateral error,
-heading error, steering and run status. A run ends early when the rear axle leaves the road by more than
+**S** save telemetry CSV to `data/results/`, **ESC** quit. The window shows a redesigned night-track interface, road, two lane boundaries,
+the dashed centreline, the vehicle, and a HUD with speed, heading, lateral error,
+heading error, steering and run status. The sidebar includes a clickable headlight toggle. A run ends early when the rear axle leaves the road by more than
 `lane_width/2 + offroad_margin_m` (simplified rear-axle check; vehicle body size is ignored).
 
 Use the simulator without a window (no Pygame needed):

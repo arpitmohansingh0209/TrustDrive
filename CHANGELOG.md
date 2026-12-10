@@ -27,6 +27,16 @@ None.
 - Simplified rear-axle off-road termination: `abs(lateral_error) > lane_width/2 + offroad_margin_m`.
 - Pygame is only imported by the viewer modules, lazily, so the simulation runs without it.
 
+### Phase 2 final review and verification
+
+- Redesigned the Pygame viewer with a cinematic night-track interface.
+- Added a clickable headlight toggle and refined the vehicle HUD and speed display.
+- Added finite-speed validation to `LaneSensor`.
+- Added tests for NaN and infinite vehicle speeds.
+- Strengthened `SimulationConfig` validation to reject NaN and infinite numeric parameters.
+- Final local Windows test run: **145 passed**.
+- Python compilation check completed successfully.
+
 ## Phase 1 cleanup (documentation and test gap closure)
 Added after Phase 1 was verified locally; no Phase 1 source code was changed.
 

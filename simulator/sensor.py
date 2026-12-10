@@ -14,6 +14,8 @@ An invalid vehicle state (non-finite values) raises ValueError. Invalid values
 are NEVER silently replaced with zero.
 """
 
+import math
+
 from simulator.road import Road
 from utils.data_models import Observation, VehicleState
 
@@ -34,6 +36,8 @@ class LaneSensor:
         """Return the Observation for the rear-axle pose in `state`."""
         if not isinstance(state, VehicleState):
             raise TypeError("state must be a VehicleState")
+        if not math.isfinite(state.speed):
+            raise ValueError("Vehicle speed must be finite.")
         lateral_error, heading_error = self._road.lane_errors(state.x, state.y, state.heading)
         return Observation(lateral_error=lateral_error,
                            heading_error=heading_error,
