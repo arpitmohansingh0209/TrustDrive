@@ -1,6 +1,28 @@
 # Changelog
 
-Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, and Phase 6 are kept in separate sections.
+Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, and Phase 7 are kept in separate sections.
+
+## Phase 7 – Risk Engine
+
+### New files
+- `analysis/risk_config.py`: fixed master weights (`0.40`, `0.25`, `0.15`, `0.20`), `REQUIRED_TELEMETRY_COLUMNS`, and configurable `RiskEngineConfig` / `DEFAULT_RISK_CONFIG` with documented illustrative prototype assumptions.
+- `analysis/risk_models.py`: `FactorName`, `FactorBreakdown`, `TelemetrySummary`, `RiskAssessment`, `RiskValidationError`, and `InsufficientDataError` with `.to_dict()` JSON serialization.
+- `analysis/risk_engine.py`: deterministic, explainable `RiskEngine` (`evaluate()`, `evaluate_batch()`) and `evaluate_risk()` normalizing S, L, E, and P into `[0.0, 1.0]` from validated physical and fault telemetry.
+- `tests/test_risk_engine.py`: unit and integration tests for formula exactness, normalization, config validation, serialization, invalid/missing/insufficient input rejection, fault-injection scoring, CSV round-trips, and package independence.
+- `PHASE_7_PROGRESS.md`: Phase 7 design summary, scoring methodology, prototype assumptions, and verification results.
+
+### Modified files
+- `analysis/__init__.py`: exported public Risk Engine models, config, exceptions, and `evaluate_risk()`.
+- `ARCHITECTURE.md`, `PROJECT_STATUS.md`, `README.md`, `CHANGELOG.md`, `PHASE_COMMANDS.md`.
+
+### Deleted files
+None.
+
+### Important technical changes
+- Implemented `R = 100 * (0.40*S + 0.25*L + 0.15*E + 0.20*P)` with S, L, E, and P independently normalized to `[0.0, 1.0]` and explained via `FactorBreakdown` components, raw SI metrics, and rationales.
+- Evaluated physical safety from `true_lateral_error_m` / `true_heading_error_rad` whenever fault telemetry is present so missing-data `NaN`/`zero` fills do not obscure physical excursions, while capturing fault and disturbance effects in `Propagation`.
+- Enforced strict validation rejecting `SimulationStatus.ERROR`, empty/short telemetry, missing columns, partial fault columns, invalid timestamps/speeds/booleans, and `NaN` physical errors.
+- Preserved full backward compatibility across Phases 1–6 with zero modifications to existing source packages.
 
 ## Phase 6 – Fault Injection
 

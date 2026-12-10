@@ -31,7 +31,10 @@ BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thre
 | `faults/models.py` | Phase 6 | `FaultType`, `FaultActivation`, `SensorBiasFault`, `MissingDataFault`, `SignalDelayFault`, `FaultInjectionConfig` |
 | `faults/injector.py` | Phase 6 | `FaultEvent`, `FaultStepReport`, `FaultInjector` (stateful step-cached lifecycle & multi-fault composition) |
 | `faults/sensor.py` | Phase 6 | `FaultyLaneSensor` standalone sensor wrapper |
-| `validation/`, `analysis/` | empty packages | later phases |
+| `analysis/risk_config.py` | Phase 7 | Master risk weights (`0.40/0.25/0.15/0.20`), `RiskEngineConfig`, `DEFAULT_RISK_CONFIG`, `REQUIRED_TELEMETRY_COLUMNS` |
+| `analysis/risk_models.py` | Phase 7 | `FactorName`, `FactorBreakdown`, `TelemetrySummary`, `RiskAssessment`, `RiskValidationError`, `InsufficientDataError` |
+| `analysis/risk_engine.py` | Phase 7 | `RiskEngine`, `evaluate_risk()` (deterministic S, L, E, P normalization and validation) |
+| `validation/` | empty package | later phase (Safety Oracle) |
 | `app.py` | minimal (Phase 1) | Streamlit page; does not use the simulator yet |
 
 ## Dependency rules
@@ -41,8 +44,11 @@ utils  <-  controller (base, _common, baseline_lka, candidate_lka)  <-  simulato
   +-- scenarios (presets, generator, serialization)                    +-- controller.run_baseline / controller.run_candidate (CLI)
   ^                                                                    |
   +-- faults (config, models, injector, sensor)  ----------------------+
+  ^
+  +-- analysis (risk_config, risk_models, risk_engine)
 ```
 - `utils` imports from no other TrustDrive package.
+- `analysis` imports only from `utils` (plus NumPy, Pandas, and standard library); it never imports `simulator`, `controller`, `faults`, `scenarios`, `validation`, Pygame, or Streamlit.
 - `faults` imports only from `utils` (and standard library); it never imports `simulator`, `controller`, `scenarios`, Pygame, or Streamlit.
 - `scenarios` (`presets`, `generator`, `serialization`) imports only from `utils` (and standard library); it never imports `simulator`, `controller`, Pygame, or Streamlit.
 - `controller.base`, `controller._common`, `controller.baseline_lka`, and `controller.candidate_lka` import only from `utils` (and `controller`). They never import `simulator`, Pygame, or Streamlit.
@@ -128,4 +134,10 @@ model clamps and integrates → new `VehicleState` → `TelemetryRecorder` row �
 - **Composition & physics isolation (`faults/injector.py`, `simulator/engine.py`):** active faults compose in pipeline order `Signal Delay -> Sensor Bias -> Missing Data`. `SimulationEngine` uses ground-truth `LaneSensor` output for physical off-road termination and caches `FaultInjector.apply()` per `step_count`. When `faults` is provided, `FAULT_TELEMETRY_COLUMNS` are appended to telemetry to record activation, deactivation, and true vs. observed errors.
 
 ## Open decisions
-`ScenarioConfig.__post_init__` itself still checks `road_type` only as non-empty for Phase 1–2 test compatibility, while `scenarios.validate_scenario()` enforces `"straight"` / `"curved"` and curvature consistency; S-curves, Safety Oracle, risk scoring, comparison, release gates, and dashboard integration remain for later phases.
+- `ScenarioConfig.__post_init__` itself still checks `road_type` only as non-empty for Phase 1–2 test compatibility, while `scenarios.validate_scenario()` enforces `"straight"` / `"curved"` and curvature consistency; S-curves, Safety Oracle, version comparison, release gates, and dashboard integration remain for later phases.
+
+## Phase 7 Risk Engine design
+- **Fixed master formula (`analysis/risk_config.py`, `analysis/risk_engine.py`):**
+  `R = 100 * (0.40 * S + 0.25 * L + 0.15 * E + 0.20 * P)`, where each factor `S`, `L`, `E`, `P` is normalized into `[0.0, 1.0]` before applying weights.
+- **Physical ground-truth vs. faulted observations:** When fault telemetry columns (`fault_active`, `true_lateral_error_m`, `true_heading_error_rad`, `true_curvature_1pm`) are present, Severity and Likelihood evaluate physical truth (`true_lateral_error_m`, `true_heading_error_rad`) so missing-data `NaN`/`zero` fills cannot mask physical excursions, while Propagation measures active-fault/invalid-sensor fraction, error growth, sensor-vs-truth discrepancy, and RMS steering rate.
+- **Strict validation (`InsufficientDataError`, `RiskValidationError`):** Rejects `SimulationStatus.ERROR`, empty/single-row telemetry (`< 2` rows), missing required columns, partial fault columns, non-increasing/negative time, negative speed, invalid booleans, `NaN` physical errors, and mismatched `ScenarioConfig` metadata.

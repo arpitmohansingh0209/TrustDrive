@@ -8,7 +8,8 @@
 - **Phase 3 – Baseline LKA controller: COMPLETE** (commit `7d5841e`).
 - **Phase 4 – Candidate LKA controller: COMPLETE** (commit `423c7f5`).
 - **Phase 5 – Scenario Generator: COMPLETE** (commit `60437d6`).
-- **Phase 6 – Fault Injection: COMPLETE** (locally verified on Windows; pending Git review/commit by user).
+- **Phase 6 – Fault Injection: COMPLETE** (commit `1f91a0d`).
+- **Phase 7 – Risk Engine: IMPLEMENTED AND LOCALLY VERIFIED** (pending Git review/commit by user).
 
 ## Completed work
 
@@ -64,7 +65,16 @@ Package structure, `SimulationConfig`, data models, logger, minimal Streamlit pa
 - `simulator/engine.py`, `simulator/__init__.py` – added optional `faults` parameter to `SimulationEngine` and `run_simulation`, keeping physical off-road termination strictly on ground-truth road errors while logging fault activation, deactivation, and observation effects.
 - `tests/test_faults.py` – 31 unit and closed-loop tests covering all three fault types, activation/deactivation, durations, invalid configurations, determinism, multiple faults, disabled/per-scenario controls, both LKA controllers, physics separation, and telemetry/CSV persistence.
 
+### Phase 7
+- `analysis/risk_config.py` – master risk weights (`0.40 * S + 0.25 * L + 0.15 * E + 0.20 * P`), `REQUIRED_TELEMETRY_COLUMNS`, and configurable `RiskEngineConfig` / `DEFAULT_RISK_CONFIG` with documented illustrative prototype thresholds.
+- `analysis/risk_models.py` – `FactorName`, `FactorBreakdown`, `TelemetrySummary`, `RiskAssessment`, `RiskValidationError`, and `InsufficientDataError` with JSON-ready `.to_dict()` serialization.
+- `analysis/risk_engine.py` – deterministic, explainable `RiskEngine` (`evaluate()`, `evaluate_batch()`) and `evaluate_risk()` normalizing Severity, Likelihood, Exposure, and Propagation into `[0.0, 1.0]`, using `true_*` ground-truth columns when fault telemetry is present, and rejecting `ERROR`/missing/corrupted inputs safely.
+- `analysis/__init__.py` – public package exports for the Risk Engine.
+- `tests/test_risk_engine.py` – unit and integration tests covering formula weights, normalization, config validation, serialization, invalid/missing/insufficient data handling, fault-injection scoring, CSV round-trips, and package independence.
+
 ## Current working features
+
+- Evaluate deterministic, explainable risk scores (`R = 100 * (0.40S + 0.25L + 0.15E + 0.20P)`) with normalized `S`, `L`, `E`, `P` factor breakdowns from simulation telemetry and optional `ScenarioConfig` via `analysis.RiskEngine` / `analysis.evaluate_risk`.
 
 - Inject repeatable **Sensor Bias**, **Missing Data**, and **Signal Delay** faults (individually or composed) into closed-loop simulations with `BaselineLKAController` and `CandidateLKAController`, with per-scenario enable/disable and fault activation/deactivation telemetry.
 - Generate driving scenarios via presets (`S1`–`S6`), the 540-combination parameter grid, or seeded random sampling (`python -m scenarios.generator`), save/load them as validated JSON under `data/scenarios/`, and reuse saved scenarios across both controllers.
@@ -79,11 +89,9 @@ The Streamlit dashboard (`app.py`) still displays only the Phase 1 page.
 
 ## Verification
 
-Verified on the development Windows machine:
+Verified on the development Windows machine (see `PHASE_7_PROGRESS.md` for details):
 
-- **315 tests passed in 17.55 seconds** using `.\.venv\Scripts\python.exe -m pytest -q` (284 existing Phase 1–5 tests + 31 new Phase 6 tests).
-- `.\.venv\Scripts\python.exe -m compileall -q faults simulator controller scenarios utils tests` completed without errors.
-- `.\.venv\Scripts\python.exe -m pytest tests\test_faults.py -q` passed all 31 Phase 6 tests in 3.52 seconds.
+- Full `pytest` suite and `compileall` executed after Phase 7 implementation.
 
 ## Known issues / limitations
 
@@ -107,8 +115,8 @@ Verified on the development Windows machine:
 
 ## Pending features
 
-Safety Oracle, risk scoring, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
+Safety Oracle, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
 
 ## Next phase
 
-Phase 7 – Safety Oracle and risk engine.
+Phase 8 – Safety Oracle, controller comparison, and release decision.

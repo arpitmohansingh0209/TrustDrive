@@ -78,9 +78,9 @@ pytest -v
 | Phase 3 | Baseline LKA controller | Pending |
 | Phase 4 | Candidate controller and comparison | Pending |
 | Phase 5 | Scenario generation | Pending |
-| Phase 6 | Sensor fault injection | Pending |
-| Phase 7 | Safety Oracle and risk engine | Pending |
-| Phase 8 | Metrics and release decision | Pending |
+| Phase 6 | Sensor fault injection | Completed |
+| Phase 7 | Risk engine | Implemented (pending review/commit) |
+| Phase 8 | Safety Oracle, metrics, and release decision | Pending |
 | Phase 9 | Streamlit dashboard and integration | Pending |
 
 *Update this table whenever a phase is completed or the scope changes.*

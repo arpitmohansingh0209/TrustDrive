@@ -9,7 +9,7 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phase 1 complete; Phase 2 (2D simulator) verified; Phase 3 (Baseline LKA controller) complete; Phase 4 (Candidate LKA controller) complete; Phase 5 (Scenario Generator) complete; Phase 6 (Fault Injection) complete and verified on Windows (315 tests passed). See `PROJECT_STATUS.md`.
+**Current status:** Phase 1–6 complete; Phase 7 (Risk Engine) implemented and verified locally on Windows. See `PROJECT_STATUS.md`.
 Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
 
 ## Units and sign conventions
@@ -186,6 +186,29 @@ result = run_simulation(scenario, CandidateLKAController(), faults=fault_cfg)
 
 When `faults` is passed to `SimulationEngine` or `run_simulation`, `result.telemetry` includes `FAULT_TELEMETRY_COLUMNS` (`fault_active`, `active_faults`, `fault_activated`, `fault_deactivated`, `true_lateral_error_m`, `true_heading_error_rad`, `true_curvature_1pm`) alongside the 9 standard `TELEMETRY_COLUMNS`. When `faults=None`, telemetry uses the 9 standard columns unchanged.
 
+## Risk Engine (Phase 7)
+
+`analysis/` provides a deterministic, explainable Risk Engine computing the fixed master risk formula:
+
+```text
+R = 100 * (0.40*S + 0.25*L + 0.15*E + 0.20*P)
+```
+
+where **Severity (S)**, **Likelihood (L)**, **Exposure (E)**, and **Propagation (P)** are each normalized into `[0.0, 1.0]` using configurable prototype assumptions (`RiskEngineConfig`). Invalid, missing, or `ERROR` telemetry raises `InsufficientDataError` / `RiskValidationError` rather than producing misleading scores:
+
+```python
+from analysis import evaluate_risk
+from controller import CandidateLKAController
+from scenarios import get_preset
+from simulator import run_simulation
+
+scenario = get_preset("S3")
+result = run_simulation(scenario, CandidateLKAController())
+assessment = evaluate_risk(result, scenario)
+print(assessment.risk_score, assessment.factor_scores)
+print(assessment.explanation)
+```
+
 ## Using VS Code
 
 1. *File → Open Folder…* and choose the `TrustDrive` folder.
@@ -202,7 +225,7 @@ When `faults` is passed to `SimulationEngine` or `run_simulation`, `result.telem
 | `scenarios/` | Scenario generation and loading (Phase 5) |
 | `faults/` | Sensor fault injection: bias, missing data, delay (Phase 6) |
 | `validation/` | Safety Oracle and test requirements |
-| `analysis/` | Comparison, risk scoring, release recommendation |
+| `analysis/` | Risk Engine (Phase 7); comparison and release recommendation (Phase 8) |
 | `data/scenarios/` | Scenario JSON files |
 | `data/results/` | Telemetry and result CSV files (git-ignored) |
 | `utils/` | Config, shared data structures, logging |
