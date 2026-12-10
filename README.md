@@ -9,7 +9,7 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phase 1–7 complete; Phase 8 (Safety Oracle) implemented and verified locally on Windows. See `PROJECT_STATUS.md`.
+**Current status:** Phases 1–8 complete; Phase 9 (Baseline vs Candidate Comparison) implemented and verified locally on Windows. See `PROJECT_STATUS.md`.
 Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
 
 ## Units and sign conventions
@@ -226,6 +226,28 @@ print(decision.outcome.value, decision.triggered_rule_ids)
 print(decision.explanation)
 ```
 
+## Baseline vs Candidate Comparison (Phase 9)
+
+`comparison/` evaluates Baseline and Candidate LKA controllers under identical scenario, simulation, fault, risk, and Safety Oracle configurations, comparing SI metrics, risk scores, Safety Oracle outcomes, and trade-offs headlessly:
+
+```python
+from comparison import compare_scenario, save_comparison_json
+from scenarios import get_preset
+
+result = compare_scenario(get_preset("S4"))
+print(result.winner.value, result.risk_and_oracle.risk_score_delta)
+print(result.explanation)
+# save_comparison_json(result)  # optional persistence under data/comparisons/
+```
+
+CLI runner:
+
+```powershell
+python -m comparison.run_comparison --preset S4
+python -m comparison.run_comparison --all-presets
+python -m comparison.run_comparison --preset S4 --save-json --overwrite
+```
+
 ## Using VS Code
 
 1. *File → Open Folder…* and choose the `TrustDrive` folder.
@@ -242,9 +264,11 @@ print(decision.explanation)
 | `scenarios/` | Scenario generation and loading (Phase 5) |
 | `faults/` | Sensor fault injection: bias, missing data, delay (Phase 6) |
 | `validation/` | Safety Oracle (`PASS` / `REVIEW_REQUIRED` / `BLOCK_RELEASE`, Phase 8) |
-| `analysis/` | Risk Engine (Phase 7); comparison/aggregation (future) |
+| `analysis/` | Risk Engine (Phase 7) |
+| `comparison/` | Baseline vs Candidate comparison, fairness guards, and CLI runner (Phase 9) |
 | `data/scenarios/` | Scenario JSON files |
 | `data/results/` | Telemetry and result CSV files (git-ignored) |
+| `data/comparisons/` | Optional comparison JSON outputs (git-ignored) |
 | `utils/` | Config, shared data structures, logging |
 | `tests/` | Pytest tests |
 

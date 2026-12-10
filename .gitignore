@@ -4,9 +4,11 @@ __pycache__/
 .venv/
 venv/
 *.log
-# Generated simulation outputs (keep the folders, ignore the files)
+# Generated simulation and comparison outputs (keep the folders, ignore the files)
 data/results/*
 !data/results/.gitkeep
+data/comparisons/*
+!data/comparisons/.gitkeep
 .env
 .env.*
 !.env.example

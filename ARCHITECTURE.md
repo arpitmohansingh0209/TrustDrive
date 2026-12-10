@@ -37,6 +37,12 @@ BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thre
 | `validation/oracle_config.py` | Phase 8 | `SafetyOracleConfig`, `DEFAULT_ORACLE_CONFIG` (illustrative prototype safety gates and completeness rules) |
 | `validation/oracle_models.py` | Phase 8 | `SafetyOutcome`, `RuleEvaluation`, `SafetyDecision`, `OracleValidationError`, `InsufficientAssessmentError` |
 | `validation/safety_oracle.py` | Phase 8 | `SafetyOracle`, `evaluate_safety()`, `evaluate_run_safety()` (deterministic rule evaluation, fail-closed `evaluate_run`) |
+| `comparison/config.py` | Phase 9 | `ComparisonConfig`, `DEFAULT_COMPARISON_CONFIG`, `default_comparisons_dir()`, `default_comparison_path()` |
+| `comparison/models.py` | Phase 9 | `ComparisonWinner`, `ExecutionConditions`, `RunMetrics`, `ControllerRunEvaluation`, `MetricDelta`, `TradeOffItem`, `RiskAndOracleComparison`, `ScenarioComparison`, `BatchComparisonSummary` |
+| `comparison/metrics.py` | Phase 9 | `COMPARED_METRIC_SPECS`, `extract_run_metrics()`, `compute_metric_deltas()` (SI physical truth & ZOH metrics) |
+| `comparison/comparator.py` | Phase 9 | `ControllerComparator`, `compare_runs()`, `compute_condition_fingerprint()` (pure comparison, fairness & trade-offs) |
+| `comparison/runner.py` | Phase 9 | `ComparisonRunner`, `compare_scenario()`, `compare_scenarios()`, `save_comparison_json()` |
+| `comparison/run_comparison.py` | Phase 9 | Headless comparison CLI: `python -m comparison.run_comparison` |
 | `app.py` | minimal (Phase 1) | Streamlit page; does not use the simulator yet |
 
 ## Dependency rules
@@ -63,6 +69,7 @@ utils  <-  controller (base, _common, baseline_lka, candidate_lka)  <-  simulato
   so the engine works without Pygame installed (checked by a test that imports in a fresh process).
 - The simulator never imports Streamlit; `app.py` is never imported by other modules.
 - The Safety Oracle (`validation/`) judges Phase 7 `RiskAssessment` / telemetry-derived metrics only, never controller internals.
+- Pure comparison modules (`comparison.config`, `comparison.models`, `comparison.metrics`, `comparison.comparator`) import only `utils`, `analysis`, `validation`, NumPy, Pandas, and stdlib; `comparison.runner` and `comparison.run_comparison` compose `scenarios`, `controller`, `faults`, `simulator`, `analysis`, and `validation`, and are loaded lazily via `comparison/__init__.py` without importing Pygame or Streamlit.
 
 ## Conventions
 Metres, seconds, m/s, radians, curvature in 1/m. x forward, y LEFT, heading counter-clockwise from +x.
@@ -149,3 +156,8 @@ model clamps and integrates → new `VehicleState` → `TelemetryRecorder` row �
 - **Deterministic single-run interpretation (`validation/safety_oracle.py`):** Evaluates Phase 7 `RiskAssessment` outputs without altering `R` or factor scores, producing `SafetyDecision` with `SafetyOutcome` (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`), full `rule_evaluations`, `triggered_rules`, and JSON `.to_dict()` serialization.
 - **Threshold & factor gating (`validation/oracle_config.py`):** Gates `SimulationStatus.TERMINATED_EARLY`, master risk `R` (`< 25.0` pass, `[25.0, 60.0)` review, `>= 60.0` block), individual factors `S`, `L`, `P` (leaving `Exposure E` non-gated independently so scenario difficulty alone does not fail clean tracking), lane `departure_fraction`, and completeness checks (`curvature_available`, `min_pass_duration_s`).
 - **Fail-closed & strict validation (`validation/oracle_models.py`):** `evaluate()` raises `InsufficientAssessmentError` / `OracleValidationError` on missing/corrupted/errored assessments; `evaluate_run(..., fail_closed=True)` catches Phase 7 `InsufficientDataError` / `RiskValidationError` and returns `BLOCK_RELEASE` with `data_sufficient=False`, `risk_score=None`, and `assessment=None` (`fail_closed=False` re-raises). Batch methods preserve exact input order and never silently skip failed runs.
+
+## Phase 9 Baseline vs Candidate Comparison design
+- **Dedicated `comparison/` package (`comparison/config.py`, `models.py`, `metrics.py`, `comparator.py`, `runner.py`, `run_comparison.py`):** Compares Baseline LKA and Candidate LKA fairly and deterministically under identical `ScenarioConfig`, `SimulationConfig`, `FaultInjectionConfig`, `RiskEngineConfig`, and `SafetyOracleConfig`, hashing canonical settings into `ExecutionConditions.condition_fingerprint`.
+- **Fairness & controller alignment:** `ComparisonRunner` clones scenarios, aligns default controllers to `sim_config.wheelbase_m` and `sim_config.max_steering_angle_rad`, raises `UnfairComparisonError` on mismatched custom controller configs (when `require_identical_conditions=True`), and creates fresh independent `FaultInjector` instances per run. `ControllerComparator.compare_runs()` verifies matching scenario IDs, fault-column presence, initial state/errors, `dt`, and equal completion durations (allowing unequal durations only on `TERMINATED_EARLY` or `ERROR`).
+- **Relative performance vs. absolute safety separation:** Computes SI deltas (`candidate - baseline`) using ground-truth errors when fault columns exist and ZOH time weighting; determines `ComparisonWinner` (`candidate`, `baseline`, `tie`, `inconclusive`) strictly separately from Phase 8 `SafetyOutcome` (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`), warns explicitly whenever `both_blocked=True`, omits `Exposure E` delta/invariance comparison when durations or data validity differ (`exposure_comparable=False`), surfaces regressions and cross-metric trade-offs transparently, and saves optional JSON under `data/comparisons/`. No Phase 10 release gates or Phase 11 dashboard changes are included.

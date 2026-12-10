@@ -1,6 +1,32 @@
 # Changelog
 
-Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, and Phase 8 are kept in separate sections.
+Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, and Phase 9 are kept in separate sections.
+
+## Phase 9 – Baseline vs Candidate Comparison
+
+### New files
+- `comparison/config.py`: `ComparisonConfig`, `DEFAULT_COMPARISON_CONFIG`, `COMPARISON_SCHEMA_VERSION`, `default_comparisons_dir()`, and `default_comparison_path()`.
+- `comparison/models.py`: immutable, JSON-serializable comparison models (`ComparisonWinner`, `ExecutionConditions`, `RunMetrics`, `ControllerRunEvaluation`, `MetricDelta`, `TradeOffItem`, `RiskAndOracleComparison`, `ScenarioComparison`, `BatchComparisonSummary`) and `ComparisonValidationError` / `UnfairComparisonError`.
+- `comparison/metrics.py`: `COMPARED_METRIC_SPECS`, `extract_run_metrics()`, and `compute_metric_deltas()` using physical ground-truth columns and zero-order hold (ZOH) time weighting.
+- `comparison/comparator.py`: pure `ControllerComparator`, `compare_runs()`, and `compute_condition_fingerprint()` separating relative controller performance from absolute Safety Oracle verdicts and surfacing all trade-offs without hiding regressions.
+- `comparison/runner.py`: `ComparisonRunner`, `compare_scenario()`, `compare_scenarios()`, and `save_comparison_json()` (under `data/comparisons/`).
+- `comparison/run_comparison.py`: headless CLI runner (`python -m comparison.run_comparison`).
+- `comparison/__init__.py`: lazy PEP 562 public exports preserving pure-module isolation.
+- `tests/test_comparison.py`: unit, fairness, determinism, `S1`–`S6` / fault trade-offs, `both_blocked`, `ERROR`/fail-closed, Phase 5 JSON bundle, isolation, and CLI tests.
+- `data/comparisons/.gitkeep` and `PHASE_9_PROGRESS.md`.
+
+### Modified files
+- `tests/test_health.py`: added `"comparison"` to `PACKAGES` and `"data/comparisons"` to `REQUIRED_PATHS`.
+- `.gitignore`: ignore generated comparison JSON files under `data/comparisons/` while keeping `.gitkeep`.
+- `ARCHITECTURE.md`, `PROJECT_STATUS.md`, `README.md`, `CHANGELOG.md`, `PHASE_COMMANDS.md`.
+
+### Deleted files
+None.
+
+### Important technical changes
+- Guarantees identical scenario, simulation, controller-limit, and fault-injection conditions across paired Baseline and Candidate runs, raising `UnfairComparisonError` on mismatched custom controller configurations or unfair pre-executed runs.
+- Preserves Phase 7 risk formula and Phase 8 Safety Oracle thresholds unchanged, omits non-meaningful Exposure `E` comparisons when durations or data validity differ (`exposure_comparable=False`), extracts per-run fault activation state and first activation timestamp (`fault_activated`, `first_fault_activation_time_s`), preserves decisive winner metrics and `final_abs_heading_error_rad` / `min_offroad_margin_m` visibility in trade-offs, enforces full telemetry interval, `COMPLETED` duration, and `scenario=None` fairness checks, and emits an explicit safety warning whenever both controllers receive `BLOCK_RELEASE`.
+- Verified with `.\.venv\Scripts\python.exe -m pytest -q`: **381 passed**, `compileall` exited 0, and `git diff --check` clean.
 
 ## Phase 8 – Safety Oracle
 

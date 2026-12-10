@@ -10,7 +10,8 @@
 - **Phase 5 – Scenario Generator: COMPLETE** (commit `60437d6`).
 - **Phase 6 – Fault Injection: COMPLETE** (commit `1f91a0d`).
 - **Phase 7 – Risk Engine: COMPLETE** (commit `23362f4`).
-- **Phase 8 – Safety Oracle: IMPLEMENTED AND LOCALLY VERIFIED** (pending Git review/commit by user).
+- **Phase 8 – Safety Oracle: COMPLETE** (commit `147af68`).
+- **Phase 9 – Baseline vs Candidate Comparison: IMPLEMENTED AND LOCALLY VERIFIED** (pending Git review/commit by user).
 
 ## Completed work
 
@@ -80,7 +81,14 @@ Package structure, `SimulationConfig`, data models, logger, minimal Streamlit pa
 - `validation/__init__.py` – public package exports for the Safety Oracle.
 - `tests/test_safety_oracle.py` – 25 unit and integration tests covering config validation, explicit `PASS` and decision invariants, half-open boundaries, factor overrides, invalid/missing data, `fail_closed` behavior, deterministic batch order, all 12 clean `S1`–`S6` runs, faulted runs, CSV round-trips, and package isolation.
 
+### Phase 9
+- `comparison/config.py`, `comparison/models.py`, `comparison/metrics.py`, `comparison/comparator.py` – pure deterministic comparison engine, `ComparisonConfig`, `ExecutionConditions` (SHA-256 `condition_fingerprint`), `RunMetrics` (SI physical-truth & ZOH metrics), `MetricDelta`, `RiskAndOracleComparison`, `ScenarioComparison`, `BatchComparisonSummary`, and `UnfairComparisonError`.
+- `comparison/runner.py`, `comparison/run_comparison.py`, `comparison/__init__.py` – paired scenario execution runner (`ComparisonRunner`, `compare_scenario`, `compare_scenarios`, `save_comparison_json` under `data/comparisons/`) and headless CLI (`python -m comparison.run_comparison`).
+- `tests/test_comparison.py` – unit, fairness, stochastic-fault determinism, `S1`–`S6` / fault trade-offs, `both_blocked`, `ERROR`/fail-closed, Phase 5 JSON bundle, package isolation, and CLI tests.
+
 ## Current working features
+
+- Compare `BaselineLKAController` and `CandidateLKAController` fairly and deterministically under identical Phase 5 scenarios, simulation settings, and Phase 6 fault configurations via `comparison.ComparisonRunner` / `comparison.compare_scenario` / `python -m comparison.run_comparison`.
 
 - Produce deterministic, explainable safety decisions (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`) from Phase 7 `RiskAssessment` results or simulation runs via `validation.SafetyOracle` / `validation.evaluate_safety` / `validation.evaluate_run_safety`.
 
@@ -99,9 +107,9 @@ The Streamlit dashboard (`app.py`) still displays only the Phase 1 page.
 
 ## Verification
 
-Verified on the development Windows machine (see `PHASE_8_PROGRESS.md` for details):
+Verified on the development Windows machine (see `PHASE_9_PROGRESS.md` for details):
 
-- Full `pytest` suite (`362 passed`) and `compileall` executed after Phase 8 implementation.
+- Full `pytest` suite (`381 passed`), `compileall`, and `git diff --check` executed after Phase 9 implementation and hardening.
 
 ## Known issues / limitations
 
@@ -125,8 +133,8 @@ Verified on the development Windows machine (see `PHASE_8_PROGRESS.md` for detai
 
 ## Pending features
 
-Controller version comparison, suite-level release aggregation, and full Streamlit dashboard (`app.py`).
+Suite-level release aggregation and release gates (Phase 10), and full Streamlit dashboard integration (`app.py`, Phase 11).
 
 ## Next phase
 
-Controller version comparison / Phase 9 – Streamlit dashboard and integration.
+Phase 10 – Release gates & suite-level release recommendation, followed by Phase 11 – Streamlit dashboard integration.
