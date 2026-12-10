@@ -37,11 +37,13 @@ identical results.
 """
 
 import math
-from typing import Optional
+from typing import Optional, Tuple, Union
 
 import numpy as np
 
 from controller.base import Controller
+from faults.injector import FaultEvent, FaultInjector
+from faults.models import FaultInput
 from simulator.road import Road, wrap_angle
 from simulator.sensor import LaneSensor
 from simulator.telemetry import TelemetryRecorder
@@ -60,13 +62,21 @@ class SimulationEngine:
     Args:
         scenario: Road and start conditions (ScenarioConfig).
         config: Global parameters (SimulationConfig); defaults to DEFAULT_CONFIG.
+        faults: Optional fault configuration, fault specification(s), or
+            :class:`faults.FaultInjector`. When ``None`` (default), fault
+            injection is disabled and standard telemetry columns are recorded.
 
     Raises:
         TypeError: if the arguments have the wrong type.
-        ValueError: if the scenario's start position is geometrically invalid.
+        ValueError: if the scenario's start position or fault configuration is invalid.
     """
 
-    def __init__(self, scenario: ScenarioConfig, config: SimulationConfig = DEFAULT_CONFIG) -> None:
+    def __init__(
+        self,
+        scenario: ScenarioConfig,
+        config: SimulationConfig = DEFAULT_CONFIG,
+        faults: Optional[Union[FaultInput, FaultInjector]] = None,
+    ) -> None:
         if not isinstance(scenario, ScenarioConfig):
             raise TypeError("scenario must be a ScenarioConfig")
         if not isinstance(config, SimulationConfig):
@@ -75,12 +85,33 @@ class SimulationEngine:
             raise ValueError("initial_lateral_position places the vehicle at or beyond the "
                              "centre of curvature of the road")
 
+        if faults is None:
+            self._fault_injector: Optional[FaultInjector] = None
+        elif isinstance(faults, FaultInjector):
+            if abs(faults.time_step_s - config.time_step_s) > 1e-12:
+                raise ValueError(
+                    f"FaultInjector time_step_s ({faults.time_step_s}) does not match "
+                    f"SimulationConfig time_step_s ({config.time_step_s})"
+                )
+            if faults.scenario_id is not None and faults.scenario_id != scenario.scenario_id:
+                raise ValueError(
+                    f"FaultInjector is bound to scenario_id={faults.scenario_id!r}, "
+                    f"cannot run on {scenario.scenario_id!r}"
+                )
+            self._fault_injector = faults
+        else:
+            self._fault_injector = FaultInjector(
+                faults,
+                time_step_s=config.time_step_s,
+                scenario_id=scenario.scenario_id,
+            )
+
         self._scenario = scenario
         self._config = config
         self._road = Road(lane_width_m=scenario.lane_width, curvature_1pm=scenario.curvature)
         self._sensor = LaneSensor(self._road)
         self._model = KinematicBicycleModel(config.wheelbase_m, config.max_steering_angle_rad)
-        self._recorder = TelemetryRecorder()
+        self._recorder = TelemetryRecorder(include_fault_columns=(self._fault_injector is not None))
         self._offroad_limit_m = scenario.lane_width / 2.0 + config.offroad_margin_m
         self.reset()
 
@@ -140,6 +171,23 @@ class SimulationEngine:
         """|lateral_error| above which the run ends early (m)."""
         return self._offroad_limit_m
 
+    @property
+    def fault_injector(self) -> Optional[FaultInjector]:
+        """Configured fault injector for this engine, or ``None``."""
+        return self._fault_injector
+
+    @property
+    def faults_enabled(self) -> bool:
+        """True if fault injection is attached and enabled for this scenario."""
+        return self._fault_injector is not None and self._fault_injector.is_enabled
+
+    @property
+    def fault_events(self) -> Tuple[FaultEvent, ...]:
+        """Recorded fault activation and deactivation events from the current run."""
+        if self._fault_injector is None:
+            return ()
+        return self._fault_injector.events
+
     def telemetry_dataframe(self):
         """Telemetry recorded so far as a pandas DataFrame."""
         return self._recorder.to_dataframe()
@@ -160,10 +208,17 @@ class SimulationEngine:
         self._steering_clamped = False
         self._last_error: Optional[str] = None
         self._recorder.clear()
+        if self._fault_injector is not None:
+            self._fault_injector.reset()
 
     def observe(self) -> Observation:
         """Lane observation of the current state (what a controller would see)."""
-        return self._sensor.observe(self._state)
+        true_obs = self._sensor.observe(self._state)
+        if self._fault_injector is None:
+            return true_obs
+        return self._fault_injector.apply(
+            self._step_count, self.time_s, self._state, true_obs
+        ).observation
 
     def step(self, steering_rad: float) -> Observation:
         """Advance one time step with the given steering command (rad, left = +).
@@ -181,25 +236,70 @@ class SimulationEngine:
         applied = self._model.clamp_steering(steering_rad)
         clamped = applied != float(steering_rad)
         # Compute everything first, so an exception leaves the engine unchanged.
-        observation_now = self._sensor.observe(self._state)
+        true_obs_now = self._sensor.observe(self._state)
         new_state = self._model.step(self._state, applied, self._config.time_step_s)
-        observation_new = self._sensor.observe(new_state)
+        true_obs_new = self._sensor.observe(new_state)
 
-        self._recorder.append(self.time_s, self._state, observation_now, applied)
+        if self._fault_injector is None:
+            self._recorder.append(self.time_s, self._state, true_obs_now, applied)
+            self._state = new_state
+            self._step_count += 1
+            self._last_steering_rad = applied
+            self._steering_clamped = clamped
+
+            if abs(true_obs_new.lateral_error) > self._offroad_limit_m:
+                self._status = SimulationStatus.TERMINATED_EARLY
+            elif self._step_count >= self._config.num_steps:
+                self._status = SimulationStatus.COMPLETED
+            if self._status is not None:
+                # Log the terminal state too (steering repeats the last command).
+                self._recorder.append(self.time_s, self._state, true_obs_new, applied)
+                log.debug("run finished: %s after %d steps", self._status.value, self._step_count)
+            return true_obs_new
+
+        report_now = self._fault_injector.apply(
+            self._step_count, self.time_s, self._state, true_obs_now
+        )
+        self._recorder.append(
+            self.time_s,
+            self._state,
+            report_now.observation,
+            applied,
+            fault_active=report_now.fault_active,
+            active_faults=report_now.active_faults,
+            activated_faults=report_now.activated_faults,
+            deactivated_faults=report_now.deactivated_faults,
+            true_observation=report_now.true_observation,
+        )
         self._state = new_state
         self._step_count += 1
         self._last_steering_rad = applied
         self._steering_clamped = clamped
 
-        if abs(observation_new.lateral_error) > self._offroad_limit_m:
+        # Physical off-road check always uses true road-relative lateral error.
+        if abs(true_obs_new.lateral_error) > self._offroad_limit_m:
             self._status = SimulationStatus.TERMINATED_EARLY
         elif self._step_count >= self._config.num_steps:
             self._status = SimulationStatus.COMPLETED
+
+        report_new = self._fault_injector.apply(
+            self._step_count, self.time_s, self._state, true_obs_new
+        )
         if self._status is not None:
             # Log the terminal state too (steering repeats the last command).
-            self._recorder.append(self.time_s, self._state, observation_new, applied)
+            self._recorder.append(
+                self.time_s,
+                self._state,
+                report_new.observation,
+                applied,
+                fault_active=report_new.fault_active,
+                active_faults=report_new.active_faults,
+                activated_faults=report_new.activated_faults,
+                deactivated_faults=report_new.deactivated_faults,
+                true_observation=report_new.true_observation,
+            )
             log.debug("run finished: %s after %d steps", self._status.value, self._step_count)
-        return observation_new
+        return report_new.observation
 
     def run(self, controller: Controller) -> SimulationResult:
         """Reset, then run the whole scenario with `controller` and return the result.
@@ -229,7 +329,11 @@ class SimulationEngine:
         )
 
 
-def run_simulation(scenario: ScenarioConfig, controller: Controller,
-                   config: SimulationConfig = DEFAULT_CONFIG) -> SimulationResult:
-    """Convenience wrapper: build an engine and run `controller` on `scenario`."""
-    return SimulationEngine(scenario, config).run(controller)
+def run_simulation(
+    scenario: ScenarioConfig,
+    controller: Controller,
+    config: SimulationConfig = DEFAULT_CONFIG,
+    faults: Optional[Union[FaultInput, FaultInjector]] = None,
+) -> SimulationResult:
+    """Convenience wrapper: build an engine and run ``controller`` on ``scenario``."""
+    return SimulationEngine(scenario, config, faults=faults).run(controller)

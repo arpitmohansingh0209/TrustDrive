@@ -9,7 +9,7 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phase 1 complete; Phase 2 (2D simulator) verified; Phase 3 (Baseline LKA controller) complete; Phase 4 (Candidate LKA controller) complete; Phase 5 (Scenario Generator) complete and verified on Windows (272 tests passed). See `PROJECT_STATUS.md`.
+**Current status:** Phase 1 complete; Phase 2 (2D simulator) verified; Phase 3 (Baseline LKA controller) complete; Phase 4 (Candidate LKA controller) complete; Phase 5 (Scenario Generator) complete; Phase 6 (Fault Injection) complete and verified on Windows (315 tests passed). See `PROJECT_STATUS.md`.
 Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
 
 ## Units and sign conventions
@@ -156,6 +156,36 @@ baseline_result = run_simulation(loaded[0], BaselineLKAController())
 candidate_result = run_simulation(loaded[0], CandidateLKAController())
 ```
 
+## Fault injection (Phase 6)
+
+`faults/` provides configurable, repeatable sensor fault injection separated from vehicle physics and compatible with both `BaselineLKAController` and `CandidateLKAController`:
+
+- **Sensor Bias (`SensorBiasFault`):** adds configurable offsets (`lateral_bias_m`, `heading_bias_rad`, `curvature_bias_1pm`).
+- **Missing Data (`MissingDataFault`):** marks observations invalid (`sensor_valid=False`) with `"nan"`, `"zero"`, or `"hold_last"` fill modes and optional seeded intermittent `dropout_probability`.
+- **Signal Delay (`SignalDelayFault`):** delays observations by `delay_s` seconds (quantized to integer simulation steps).
+
+Centralized defaults live in `faults/config.py` (`DEFAULT_FAULT_CONFIG`). Faults support time, step, lateral/heading error, distance, and curvature activation conditions (`FaultActivation`), configurable `duration_s`, and per-scenario enable/disable (`FaultInjectionConfig`):
+
+```python
+from controller import CandidateLKAController
+from faults import FaultInjectionConfig, MissingDataFault, SensorBiasFault, SignalDelayFault
+from scenarios import get_preset
+from simulator import run_simulation
+
+scenario = get_preset("S3")
+fault_cfg = FaultInjectionConfig(
+    scenario_ids=("S3",),
+    faults=(
+        SensorBiasFault(lateral_bias_m=0.35, start_time_s=2.0, duration_s=2.0),
+        SignalDelayFault(delay_s=0.10, start_time_s=6.0, duration_s=2.0),
+        MissingDataFault(fill_mode="nan", start_time_s=10.0, duration_s=1.0),
+    ),
+)
+result = run_simulation(scenario, CandidateLKAController(), faults=fault_cfg)
+```
+
+When `faults` is passed to `SimulationEngine` or `run_simulation`, `result.telemetry` includes `FAULT_TELEMETRY_COLUMNS` (`fault_active`, `active_faults`, `fault_activated`, `fault_deactivated`, `true_lateral_error_m`, `true_heading_error_rad`, `true_curvature_1pm`) alongside the 9 standard `TELEMETRY_COLUMNS`. When `faults=None`, telemetry uses the 9 standard columns unchanged.
+
 ## Using VS Code
 
 1. *File → Open Folder…* and choose the `TrustDrive` folder.
@@ -169,8 +199,8 @@ candidate_result = run_simulation(loaded[0], CandidateLKAController())
 |---|---|
 | `simulator/` | Road, vehicle model, sensor, telemetry, engine, Pygame viewer (Phase 2) |
 | `controller/` | `Controller` interface (Phase 2), `BaselineLKAController` + CLI runner (Phase 3), and `CandidateLKAController` + CLI runner (Phase 4) |
-| `scenarios/` | Scenario generation and loading |
-| `faults/` | Fault injection |
+| `scenarios/` | Scenario generation and loading (Phase 5) |
+| `faults/` | Sensor fault injection: bias, missing data, delay (Phase 6) |
 | `validation/` | Safety Oracle and test requirements |
 | `analysis/` | Comparison, risk scoring, release recommendation |
 | `data/scenarios/` | Scenario JSON files |

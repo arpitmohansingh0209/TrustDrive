@@ -20,7 +20,7 @@ N + 1 rows.
 
 import re
 from pathlib import Path
-from typing import Dict, List, Optional, Union
+from typing import Dict, List, Optional, Sequence, Union
 
 import pandas as pd
 
@@ -38,6 +38,18 @@ TELEMETRY_COLUMNS = (
     "steering_angle_rad",
 )
 
+FAULT_TELEMETRY_COLUMNS = (
+    "fault_active",
+    "active_faults",
+    "fault_activated",
+    "fault_deactivated",
+    "true_lateral_error_m",
+    "true_heading_error_rad",
+    "true_curvature_1pm",
+)
+
+ALL_TELEMETRY_COLUMNS = TELEMETRY_COLUMNS + FAULT_TELEMETRY_COLUMNS
+
 # TrustDrive/ folder (this file is TrustDrive/simulator/telemetry.py).
 _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
@@ -45,8 +57,15 @@ _PROJECT_ROOT = Path(__file__).resolve().parent.parent
 class TelemetryRecorder:
     """Collects telemetry rows during a run."""
 
-    def __init__(self) -> None:
+    def __init__(self, include_fault_columns: bool = False) -> None:
+        if not isinstance(include_fault_columns, bool):
+            raise TypeError("include_fault_columns must be a bool")
+        self._include_fault_columns = include_fault_columns
         self._rows: List[Dict[str, object]] = []
+
+    @property
+    def include_fault_columns(self) -> bool:
+        return self._include_fault_columns
 
     def __len__(self) -> int:
         return len(self._rows)
@@ -54,10 +73,21 @@ class TelemetryRecorder:
     def clear(self) -> None:
         self._rows = []
 
-    def append(self, time_s: float, state: VehicleState, observation: Observation,
-               steering_angle_rad: float) -> None:
+    def append(
+        self,
+        time_s: float,
+        state: VehicleState,
+        observation: Observation,
+        steering_angle_rad: float,
+        *,
+        fault_active: bool = False,
+        active_faults: Sequence[str] = (),
+        activated_faults: Sequence[str] = (),
+        deactivated_faults: Sequence[str] = (),
+        true_observation: Optional[Observation] = None,
+    ) -> None:
         """Add one telemetry row."""
-        self._rows.append({
+        row: Dict[str, object] = {
             "time_s": float(time_s),
             "x_m": float(state.x),
             "y_m": float(state.y),
@@ -67,11 +97,22 @@ class TelemetryRecorder:
             "heading_error_rad": float(observation.heading_error),
             "sensor_valid": bool(observation.sensor_valid),
             "steering_angle_rad": float(steering_angle_rad),
-        })
+        }
+        if self._include_fault_columns:
+            truth = true_observation if true_observation is not None else observation
+            row["fault_active"] = bool(fault_active)
+            row["active_faults"] = ",".join(active_faults)
+            row["fault_activated"] = ",".join(activated_faults)
+            row["fault_deactivated"] = ",".join(deactivated_faults)
+            row["true_lateral_error_m"] = float(truth.lateral_error)
+            row["true_heading_error_rad"] = float(truth.heading_error)
+            row["true_curvature_1pm"] = float(truth.curvature)
+        self._rows.append(row)
 
     def to_dataframe(self) -> pd.DataFrame:
         """Return the rows as a DataFrame with the standard columns."""
-        return pd.DataFrame(self._rows, columns=list(TELEMETRY_COLUMNS))
+        columns = ALL_TELEMETRY_COLUMNS if self._include_fault_columns else TELEMETRY_COLUMNS
+        return pd.DataFrame(self._rows, columns=list(columns))
 
 
 def default_results_dir() -> Path:
@@ -107,7 +148,10 @@ def save_telemetry_csv(telemetry: pd.DataFrame, path: Union[str, Path]) -> Path:
         raise ValueError(f"telemetry is missing column(s): {missing}")
     target = Path(path)
     target.parent.mkdir(parents=True, exist_ok=True)
-    telemetry[list(TELEMETRY_COLUMNS)].to_csv(target, index=False)
+    columns = list(TELEMETRY_COLUMNS) + [
+        col for col in FAULT_TELEMETRY_COLUMNS if col in telemetry.columns
+    ]
+    telemetry[columns].to_csv(target, index=False)
     return target
 
 

@@ -1,6 +1,31 @@
 # Changelog
 
-Phase 1 cleanup, Phase 2, Phase 3, Phase 4, and Phase 5 are kept in separate sections.
+Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, and Phase 6 are kept in separate sections.
+
+## Phase 6 – Fault Injection
+
+### New files
+- `faults/config.py`: centralized `FaultDefaults` (`DEFAULT_FAULT_CONFIG`), `TIME_EPSILON_S`, and input validation helpers.
+- `faults/models.py`: `FaultType`, `FaultActivation`, `SensorBiasFault`, `MissingDataFault`, `SignalDelayFault`, `FaultInjectionConfig`, and dict serialization/deserialization helpers.
+- `faults/injector.py`: `FaultEvent`, `FaultStepReport`, and `FaultInjector` (deterministic lifecycle transitions, step caching, isolated seeded RNG, and `Delay -> Bias -> Missing Data` composition).
+- `faults/sensor.py`: `FaultyLaneSensor` standalone wrapper around `.observe(state)` sensors.
+- `tests/test_faults.py`: 31 unit and closed-loop integration tests covering all fault types, activation conditions, durations, invalid configurations, determinism, multiple faults, disabled/per-scenario controls, both LKA controllers, physics isolation, and telemetry/CSV persistence.
+- `PHASE_6_PROGRESS.md`: Phase 6 design decisions, default configuration reasoning, limitations, and verification results.
+
+### Modified files
+- `faults/__init__.py`: exported public fault configuration, models, injector, and sensor wrapper APIs.
+- `simulator/telemetry.py`: added `FAULT_TELEMETRY_COLUMNS` and `ALL_TELEMETRY_COLUMNS`, extended `TelemetryRecorder` (`include_fault_columns=False` default) and `save_telemetry_csv()` while keeping `TELEMETRY_COLUMNS` unchanged.
+- `simulator/engine.py`, `simulator/__init__.py`: added optional `faults=None` parameter to `SimulationEngine` and `run_simulation`, keeping physical off-road termination on ground-truth road geometry and logging fault activation, deactivation, and observation effects.
+- `PROJECT_STATUS.md`, `README.md`, `ARCHITECTURE.md`, `CHANGELOG.md`.
+
+### Deleted files
+None.
+
+### Important technical changes
+- Added configurable, reproducible sensor **Bias**, **Missing Data** (`"nan"`, `"zero"`, `"hold_last"`, plus optional seeded intermittent dropout), and **Signal Delay** faults with centralized SI defaults.
+- Supported time, step, lateral-error, heading-error, distance, and curvature activation conditions with configurable durations (`duration_s > 0` or `None`) and per-scenario enable/disable (`FaultInjectionConfig`).
+- Preserved full backward compatibility (`faults=None` produces exact 9-column `TELEMETRY_COLUMNS`) and verified compatibility with both `BaselineLKAController` and `CandidateLKAController`.
+- Verified with `.\.venv\Scripts\python.exe -m pytest -q`: **315 passed in 17.55s** and `compileall` exited 0.
 
 ## Phase 5 – Scenario Generator
 

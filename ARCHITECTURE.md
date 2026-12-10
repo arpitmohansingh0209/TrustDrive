@@ -4,7 +4,7 @@ Target workflow: generate scenario → run LKA controller → inject fault → d
 behaviour → compare software versions → release recommendation (PASS / REVIEW REQUIRED /
 BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thresholds only.
 
-## Modules (state after Phase 5)
+## Modules (state after Phase 6)
 
 | Module | State | Responsibility |
 |---|---|---|
@@ -14,8 +14,8 @@ BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thre
 | `simulator/road.py` | Phase 2 | `Road` (straight / constant curvature), centreline, boundaries, `project`, `lane_errors`; `wrap_angle` |
 | `simulator/vehicle_model.py` | Phase 2 | `KinematicBicycleModel` (rear axle, explicit Euler, steering clamp) |
 | `simulator/sensor.py` | Phase 2 (updated Phase 4) | `LaneSensor.observe(VehicleState) -> Observation` (noise-free; Phase 4 populates `curvature`) |
-| `simulator/telemetry.py` | Phase 2 | `TELEMETRY_COLUMNS`, `TelemetryRecorder`, CSV saving helpers |
-| `simulator/engine.py` | Phase 2 | `SimulationEngine`, `run_simulation` |
+| `simulator/telemetry.py` | Phase 2 (updated Phase 6) | `TELEMETRY_COLUMNS`, `FAULT_TELEMETRY_COLUMNS`, `ALL_TELEMETRY_COLUMNS`, `TelemetryRecorder`, CSV saving helpers |
+| `simulator/engine.py` | Phase 2 (updated Phase 6) | `SimulationEngine`, `run_simulation` (optional `faults` injection; ground-truth physical off-road termination) |
 | `simulator/rendering.py` | Phase 2 | `Camera` (pure maths), `Renderer` (Pygame, draw-only) |
 | `simulator/manual_drive.py` | Phase 2 | keyboard test launcher: `python -m simulator.manual_drive` |
 | `controller/base.py` | Phase 2 | `Controller` abstract interface |
@@ -27,7 +27,11 @@ BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thre
 | `scenarios/presets.py` | Phase 5 | `PresetDefinition`, six predefined scenarios (`S1`–`S6`), `get_presets()`, `get_preset()` |
 | `scenarios/generator.py` | Phase 5 | Grid (`540` combinations) and seeded random (`random.Random(seed)`) generation, validation, CLI (`python -m scenarios.generator`) |
 | `scenarios/serialization.py` | Phase 5 | Versioned JSON save/load (`schema_version=1`) under `data/scenarios/` with overwrite protection |
-| `faults/`, `validation/`, `analysis/` | empty packages | later phases |
+| `faults/config.py` | Phase 6 | Centralized `FaultDefaults`, `DEFAULT_FAULT_CONFIG`, `TIME_EPSILON_S`, validation helpers |
+| `faults/models.py` | Phase 6 | `FaultType`, `FaultActivation`, `SensorBiasFault`, `MissingDataFault`, `SignalDelayFault`, `FaultInjectionConfig` |
+| `faults/injector.py` | Phase 6 | `FaultEvent`, `FaultStepReport`, `FaultInjector` (stateful step-cached lifecycle & multi-fault composition) |
+| `faults/sensor.py` | Phase 6 | `FaultyLaneSensor` standalone sensor wrapper |
+| `validation/`, `analysis/` | empty packages | later phases |
 | `app.py` | minimal (Phase 1) | Streamlit page; does not use the simulator yet |
 
 ## Dependency rules
@@ -35,8 +39,11 @@ BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thre
 utils  <-  controller (base, _common, baseline_lka, candidate_lka)  <-  simulator (road, vehicle_model, sensor, telemetry, engine)  <-  simulator.rendering / manual_drive
   ^                                                                    ^
   +-- scenarios (presets, generator, serialization)                    +-- controller.run_baseline / controller.run_candidate (CLI)
+  ^                                                                    |
+  +-- faults (config, models, injector, sensor)  ----------------------+
 ```
 - `utils` imports from no other TrustDrive package.
+- `faults` imports only from `utils` (and standard library); it never imports `simulator`, `controller`, `scenarios`, Pygame, or Streamlit.
 - `scenarios` (`presets`, `generator`, `serialization`) imports only from `utils` (and standard library); it never imports `simulator`, `controller`, Pygame, or Streamlit.
 - `controller.base`, `controller._common`, `controller.baseline_lka`, and `controller.candidate_lka` import only from `utils` (and `controller`). They never import `simulator`, Pygame, or Streamlit.
 - `controller.run_baseline` and `controller.run_candidate` are standalone CLI entry points that compose their respective controllers with `simulator.engine`.
@@ -96,12 +103,13 @@ model clamps and integrates → new `VehicleState` → `TelemetryRecorder` row �
 - **Fair-comparison compatibility:** shares `Controller`, `Observation`, steering limits, and `SimulationEngine` execution path with `BaselineLKAController`, while keeping `CandidateLKAConfig` independent from `BaselineLKAConfig`.
 
 ## Extension points for later phases
-- Sensor faults: wrap or replace `LaneSensor.observe` (it already carries `sensor_valid`).
+- Sensor faults: implemented in Phase 6 (`faults.FaultInjector`, `faults.FaultyLaneSensor`, and `SimulationEngine(..., faults=...)`).
 - Controllers: subclass `controller.base.Controller`; baseline and candidate share the interface.
 - Safety Oracle: consume the `SimulationResult.telemetry` DataFrame only.
 
 ## Interface changes versus Phase 1
 - `SimulationConfig` gained two fields with defaults (backward compatible).
+- `SimulationEngine` and `run_simulation` gained an optional `faults=None` argument (backward compatible; `TELEMETRY_COLUMNS` unchanged when `faults=None`).
 - No other Phase 1 interface changed. `SimulationStatus.ERROR` is now produced by `SimulationEngine.run`.
 
 ## Phase 5 scenario generator design
@@ -112,5 +120,12 @@ model clamps and integrates → new `VehicleState` → `TelemetryRecorder` row �
   - **Seeded random (`scenarios/generator.py`):** dedicated `random.Random(seed)` instance (never global `random` state or `hash()`), validating `count > 0` and integer `seed >= 0`, generating deterministic IDs `random_<seed>_<index>`.
 - **Validation & JSON serialization (`scenarios/serialization.py`):** `validate_scenario()` re-validates all `ScenarioConfig` fields, road-type/curvature consistency, and `curvature * initial_lateral_position < 1.0`. `save_scenarios()` / `load_scenario_bundle()` / `load_scenarios()` persist versioned JSON (`schema_version=1`) with mode, seed, count, and generation settings under `data/scenarios/`, rejecting malformed/incompatible files and refusing silent overwrites unless `overwrite=True`.
 
+## Phase 6 fault injection design
+- **Centralized defaults (`faults/config.py`):** `FaultDefaults` / `DEFAULT_FAULT_CONFIG` defines documented SI defaults (`start_time_s=2.0`, `duration_s=2.0`, `lateral_bias_m=0.35`, `heading_bias_rad=0.03`, `curvature_bias_1pm=0.0025`, `missing_data_fill_mode="nan"`, `missing_data_dropout_probability=1.0`, `signal_delay_s=0.10`, `random_seed=42`).
+- **Three fault models (`faults/models.py`):** `SensorBiasFault` (additive lateral/heading/curvature offsets), `MissingDataFault` (`sensor_valid=False` with `"nan"`, `"zero"`, or `"hold_last"` fill modes and optional seeded intermittent dropout), and `SignalDelayFault` (`delay_s` quantized to `round(delay_s / dt)` steps, requiring `delay_s >= dt`).
+- **Activation & duration (`FaultActivation`):** supports `time`, `step`, `abs_lateral_error`, `abs_heading_error`, `distance_x`, and `abs_curvature` triggers with finite-duration latching (`duration_s > 0` or `None` for indefinite) and floating-point boundary tolerance (`TIME_EPSILON_S = 1e-9`).
+- **Per-scenario enable/disable (`FaultInjectionConfig`):** supports global `enabled`, allowlist `scenario_ids`, denylist `disabled_scenario_ids`, and per-fault `enabled`.
+- **Composition & physics isolation (`faults/injector.py`, `simulator/engine.py`):** active faults compose in pipeline order `Signal Delay -> Sensor Bias -> Missing Data`. `SimulationEngine` uses ground-truth `LaneSensor` output for physical off-road termination and caches `FaultInjector.apply()` per `step_count`. When `faults` is provided, `FAULT_TELEMETRY_COLUMNS` are appended to telemetry to record activation, deactivation, and true vs. observed errors.
+
 ## Open decisions
-`ScenarioConfig.__post_init__` itself still checks `road_type` only as non-empty for Phase 1–2 test compatibility, while `scenarios.validate_scenario()` enforces `"straight"` / `"curved"` and curvature consistency; S-curves and fault injection remain for later phases.
+`ScenarioConfig.__post_init__` itself still checks `road_type` only as non-empty for Phase 1–2 test compatibility, while `scenarios.validate_scenario()` enforces `"straight"` / `"curved"` and curvature consistency; S-curves, Safety Oracle, risk scoring, comparison, release gates, and dashboard integration remain for later phases.

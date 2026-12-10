@@ -7,7 +7,8 @@
 - **Phase 2 – 2D driving simulator: IMPLEMENTED AND LOCALLY VERIFIED.**
 - **Phase 3 – Baseline LKA controller: COMPLETE** (commit `7d5841e`).
 - **Phase 4 – Candidate LKA controller: COMPLETE** (commit `423c7f5`).
-- **Phase 5 – Scenario Generator: COMPLETE** (locally verified on Windows; pending Git review/commit by user).
+- **Phase 5 – Scenario Generator: COMPLETE** (commit `60437d6`).
+- **Phase 6 – Fault Injection: COMPLETE** (locally verified on Windows; pending Git review/commit by user).
 
 ## Completed work
 
@@ -51,10 +52,21 @@ Package structure, `SimulationConfig`, data models, logger, minimal Streamlit pa
 - `scenarios/generator.py` – approved parameter ranges/levels, `derive_road_type()`, `validate_scenario()`, `validate_random_params()`, streaming/materialized 540-combination parameter grid (`iter_grid_scenarios()`, `generate_grid_scenarios()`), seeded random generator (`generate_random_scenarios()` using dedicated `random.Random(seed)`), and CLI (`python -m scenarios.generator`).
 - `scenarios/serialization.py` – versioned JSON serialization (`SCHEMA_VERSION = 1`, `ScenarioBundle`, `save_scenarios()`, `load_scenario_bundle()`, `load_scenarios()`, `default_scenarios_dir()`, `default_scenario_path()`) with strict validation, metadata/seed preservation, and overwrite protection (`overwrite=False` default).
 - `scenarios/__init__.py` – public package exports for presets, generation, validation, and JSON serialization.
-- `tests/test_scenarios.py` – 36 unit, grid, seeded-random reproducibility, validation, JSON serialization/error-handling, CLI, independence, and baseline/candidate controller integration tests.
+- `tests/test_scenarios.py` – unit, grid, seeded-random reproducibility, validation, JSON serialization/error-handling, CLI, independence, and baseline/candidate controller integration tests.
+
+### Phase 6
+- `faults/config.py` – centralized `FaultDefaults` (`DEFAULT_FAULT_CONFIG`) with SI units and documented reasoning (`start_time_s=2.0`, `duration_s=2.0`, `lateral_bias_m=0.35`, `heading_bias_rad=0.03`, `curvature_bias_1pm=0.0025`, `missing_data_fill_mode="nan"`, `missing_data_dropout_probability=1.0`, `signal_delay_s=0.10`, `random_seed=42`) plus numeric/string validation helpers.
+- `faults/models.py` – `FaultType`, `FaultActivation` (time, step, lateral/heading error, distance, curvature triggers with finite-duration latching), `SensorBiasFault`, `MissingDataFault`, `SignalDelayFault`, `FaultInjectionConfig` (master and per-scenario enable/disable via `scenario_ids` / `disabled_scenario_ids`), and dict/JSON serialization helpers.
+- `faults/injector.py` – `FaultInjector`, `FaultEvent`, and `FaultStepReport` implementing deterministic step-cached fault lifecycle tracking and multi-fault composition (`Signal Delay -> Sensor Bias -> Missing Data`).
+- `faults/sensor.py` – `FaultyLaneSensor` standalone wrapper around any `LaneSensor`-compatible `.observe(state)` sensor.
+- `faults/__init__.py` – public package exports for fault configuration, models, injector, and sensor wrapper.
+- `simulator/telemetry.py` – added `FAULT_TELEMETRY_COLUMNS` and `ALL_TELEMETRY_COLUMNS` while preserving `TELEMETRY_COLUMNS` (9 columns) when fault injection is omitted; updated `TelemetryRecorder` and `save_telemetry_csv()`.
+- `simulator/engine.py`, `simulator/__init__.py` – added optional `faults` parameter to `SimulationEngine` and `run_simulation`, keeping physical off-road termination strictly on ground-truth road errors while logging fault activation, deactivation, and observation effects.
+- `tests/test_faults.py` – 31 unit and closed-loop tests covering all three fault types, activation/deactivation, durations, invalid configurations, determinism, multiple faults, disabled/per-scenario controls, both LKA controllers, physics separation, and telemetry/CSV persistence.
 
 ## Current working features
 
+- Inject repeatable **Sensor Bias**, **Missing Data**, and **Signal Delay** faults (individually or composed) into closed-loop simulations with `BaselineLKAController` and `CandidateLKAController`, with per-scenario enable/disable and fault activation/deactivation telemetry.
 - Generate driving scenarios via presets (`S1`–`S6`), the 540-combination parameter grid, or seeded random sampling (`python -m scenarios.generator`), save/load them as validated JSON under `data/scenarios/`, and reuse saved scenarios across both controllers.
 - Run scenarios using any controller implementing the `Controller` interface, without requiring Pygame.
 - Run autonomous closed-loop lane-keeping simulations with `BaselineLKAController` (`python -m controller.run_baseline`) and `CandidateLKAController` (`python -m controller.run_candidate`) on straight and constant-curvature roads.
@@ -69,11 +81,9 @@ The Streamlit dashboard (`app.py`) still displays only the Phase 1 page.
 
 Verified on the development Windows machine:
 
-- **272 tests passed in 13.85 seconds** using `pytest -q` (236 existing Phase 1–4 tests + 36 new Phase 5 tests).
-- `python -m compileall -q scenarios controller simulator utils tests` completed without errors.
-- `python -m scenarios.generator` verified for presets, grid (540 combinations), and seeded random generation.
-- `python -m controller.run_candidate` verified on straight and curved roads without Pygame.
-- Sensor validation and configuration finite-number tests passed.
+- **315 tests passed in 17.55 seconds** using `.\.venv\Scripts\python.exe -m pytest -q` (284 existing Phase 1–5 tests + 31 new Phase 6 tests).
+- `.\.venv\Scripts\python.exe -m compileall -q faults simulator controller scenarios utils tests` completed without errors.
+- `.\.venv\Scripts\python.exe -m pytest tests\test_faults.py -q` passed all 31 Phase 6 tests in 3.52 seconds.
 
 ## Known issues / limitations
 
@@ -97,8 +107,8 @@ Verified on the development Windows machine:
 
 ## Pending features
 
-Fault injection, Safety Oracle, risk scoring, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
+Safety Oracle, risk scoring, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
 
 ## Next phase
 
-Phase 6 – Fault injection.
+Phase 7 – Safety Oracle and risk engine.
