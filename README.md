@@ -9,7 +9,7 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phase 1–6 complete; Phase 7 (Risk Engine) implemented and verified locally on Windows. See `PROJECT_STATUS.md`.
+**Current status:** Phase 1–7 complete; Phase 8 (Safety Oracle) implemented and verified locally on Windows. See `PROJECT_STATUS.md`.
 Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
 
 ## Units and sign conventions
@@ -209,6 +209,23 @@ print(assessment.risk_score, assessment.factor_scores)
 print(assessment.explanation)
 ```
 
+## Safety Oracle (Phase 8)
+
+`validation/` interprets Phase 7 `RiskAssessment` outputs using configurable prototype thresholds (`SafetyOracleConfig`) to produce deterministic, explainable safety decisions (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`):
+
+```python
+from controller import CandidateLKAController
+from scenarios import get_preset
+from simulator import run_simulation
+from validation import evaluate_run_safety
+
+scenario = get_preset("S3")
+result = run_simulation(scenario, CandidateLKAController())
+decision = evaluate_run_safety(result, scenario)
+print(decision.outcome.value, decision.triggered_rule_ids)
+print(decision.explanation)
+```
+
 ## Using VS Code
 
 1. *File → Open Folder…* and choose the `TrustDrive` folder.
@@ -224,8 +241,8 @@ print(assessment.explanation)
 | `controller/` | `Controller` interface (Phase 2), `BaselineLKAController` + CLI runner (Phase 3), and `CandidateLKAController` + CLI runner (Phase 4) |
 | `scenarios/` | Scenario generation and loading (Phase 5) |
 | `faults/` | Sensor fault injection: bias, missing data, delay (Phase 6) |
-| `validation/` | Safety Oracle and test requirements |
-| `analysis/` | Risk Engine (Phase 7); comparison and release recommendation (Phase 8) |
+| `validation/` | Safety Oracle (`PASS` / `REVIEW_REQUIRED` / `BLOCK_RELEASE`, Phase 8) |
+| `analysis/` | Risk Engine (Phase 7); comparison/aggregation (future) |
 | `data/scenarios/` | Scenario JSON files |
 | `data/results/` | Telemetry and result CSV files (git-ignored) |
 | `utils/` | Config, shared data structures, logging |

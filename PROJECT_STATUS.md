@@ -9,7 +9,8 @@
 - **Phase 4 – Candidate LKA controller: COMPLETE** (commit `423c7f5`).
 - **Phase 5 – Scenario Generator: COMPLETE** (commit `60437d6`).
 - **Phase 6 – Fault Injection: COMPLETE** (commit `1f91a0d`).
-- **Phase 7 – Risk Engine: IMPLEMENTED AND LOCALLY VERIFIED** (pending Git review/commit by user).
+- **Phase 7 – Risk Engine: COMPLETE** (commit `23362f4`).
+- **Phase 8 – Safety Oracle: IMPLEMENTED AND LOCALLY VERIFIED** (pending Git review/commit by user).
 
 ## Completed work
 
@@ -72,7 +73,16 @@ Package structure, `SimulationConfig`, data models, logger, minimal Streamlit pa
 - `analysis/__init__.py` – public package exports for the Risk Engine.
 - `tests/test_risk_engine.py` – unit and integration tests covering formula weights, normalization, config validation, serialization, invalid/missing/insufficient data handling, fault-injection scoring, CSV round-trips, and package independence.
 
+### Phase 8
+- `validation/oracle_config.py` – `SafetyOracleConfig` and `DEFAULT_ORACLE_CONFIG` defining configurable illustrative prototype thresholds for `R`, `S`, `L`, `P`, lane-departure fraction, early termination, and data completeness.
+- `validation/oracle_models.py` – `SafetyOutcome` (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`), `RuleEvaluation`, `SafetyDecision` (with strict invariants and `.to_dict()` JSON serialization), `OracleValidationError`, and `InsufficientAssessmentError`.
+- `validation/safety_oracle.py` – deterministic, explainable `SafetyOracle` (`evaluate()`, `evaluate_batch()`, `evaluate_run()`, `evaluate_runs_batch()`) plus `evaluate_safety()` and `evaluate_run_safety()`, supporting explicit `PASS` when no rules fire, `REVIEW_REQUIRED` for elevated factors or unmeasured curvature, `BLOCK_RELEASE` for hard violations, and `fail_closed=True/False` bridging over Phase 7 errors.
+- `validation/__init__.py` – public package exports for the Safety Oracle.
+- `tests/test_safety_oracle.py` – 25 unit and integration tests covering config validation, explicit `PASS` and decision invariants, half-open boundaries, factor overrides, invalid/missing data, `fail_closed` behavior, deterministic batch order, all 12 clean `S1`–`S6` runs, faulted runs, CSV round-trips, and package isolation.
+
 ## Current working features
+
+- Produce deterministic, explainable safety decisions (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`) from Phase 7 `RiskAssessment` results or simulation runs via `validation.SafetyOracle` / `validation.evaluate_safety` / `validation.evaluate_run_safety`.
 
 - Evaluate deterministic, explainable risk scores (`R = 100 * (0.40S + 0.25L + 0.15E + 0.20P)`) with normalized `S`, `L`, `E`, `P` factor breakdowns from simulation telemetry and optional `ScenarioConfig` via `analysis.RiskEngine` / `analysis.evaluate_risk`.
 
@@ -89,9 +99,9 @@ The Streamlit dashboard (`app.py`) still displays only the Phase 1 page.
 
 ## Verification
 
-Verified on the development Windows machine (see `PHASE_7_PROGRESS.md` for details):
+Verified on the development Windows machine (see `PHASE_8_PROGRESS.md` for details):
 
-- Full `pytest` suite and `compileall` executed after Phase 7 implementation.
+- Full `pytest` suite (`362 passed`) and `compileall` executed after Phase 8 implementation.
 
 ## Known issues / limitations
 
@@ -115,8 +125,8 @@ Verified on the development Windows machine (see `PHASE_7_PROGRESS.md` for detai
 
 ## Pending features
 
-Safety Oracle, version comparison, release recommendation (PASS / REVIEW REQUIRED / BLOCK RELEASE), and full dashboard.
+Controller version comparison, suite-level release aggregation, and full Streamlit dashboard (`app.py`).
 
 ## Next phase
 
-Phase 8 – Safety Oracle, controller comparison, and release decision.
+Controller version comparison / Phase 9 – Streamlit dashboard and integration.

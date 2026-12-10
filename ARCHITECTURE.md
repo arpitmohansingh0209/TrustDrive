@@ -34,7 +34,9 @@ BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thre
 | `analysis/risk_config.py` | Phase 7 | Master risk weights (`0.40/0.25/0.15/0.20`), `RiskEngineConfig`, `DEFAULT_RISK_CONFIG`, `REQUIRED_TELEMETRY_COLUMNS` |
 | `analysis/risk_models.py` | Phase 7 | `FactorName`, `FactorBreakdown`, `TelemetrySummary`, `RiskAssessment`, `RiskValidationError`, `InsufficientDataError` |
 | `analysis/risk_engine.py` | Phase 7 | `RiskEngine`, `evaluate_risk()` (deterministic S, L, E, P normalization and validation) |
-| `validation/` | empty package | later phase (Safety Oracle) |
+| `validation/oracle_config.py` | Phase 8 | `SafetyOracleConfig`, `DEFAULT_ORACLE_CONFIG` (illustrative prototype safety gates and completeness rules) |
+| `validation/oracle_models.py` | Phase 8 | `SafetyOutcome`, `RuleEvaluation`, `SafetyDecision`, `OracleValidationError`, `InsufficientAssessmentError` |
+| `validation/safety_oracle.py` | Phase 8 | `SafetyOracle`, `evaluate_safety()`, `evaluate_run_safety()` (deterministic rule evaluation, fail-closed `evaluate_run`) |
 | `app.py` | minimal (Phase 1) | Streamlit page; does not use the simulator yet |
 
 ## Dependency rules
@@ -45,10 +47,11 @@ utils  <-  controller (base, _common, baseline_lka, candidate_lka)  <-  simulato
   ^                                                                    |
   +-- faults (config, models, injector, sensor)  ----------------------+
   ^
-  +-- analysis (risk_config, risk_models, risk_engine)
+  +-- analysis (risk_config, risk_models, risk_engine)  <--  validation (oracle_config, oracle_models, safety_oracle)
 ```
 - `utils` imports from no other TrustDrive package.
 - `analysis` imports only from `utils` (plus NumPy, Pandas, and standard library); it never imports `simulator`, `controller`, `faults`, `scenarios`, `validation`, Pygame, or Streamlit.
+- `validation` imports only from `analysis` and `utils` (plus standard library); it never imports `simulator`, `controller`, `faults`, `scenarios`, Pygame, or Streamlit.
 - `faults` imports only from `utils` (and standard library); it never imports `simulator`, `controller`, `scenarios`, Pygame, or Streamlit.
 - `scenarios` (`presets`, `generator`, `serialization`) imports only from `utils` (and standard library); it never imports `simulator`, `controller`, Pygame, or Streamlit.
 - `controller.base`, `controller._common`, `controller.baseline_lka`, and `controller.candidate_lka` import only from `utils` (and `controller`). They never import `simulator`, Pygame, or Streamlit.
@@ -59,7 +62,7 @@ utils  <-  controller (base, _common, baseline_lka, candidate_lka)  <-  simulato
   lazily (inside `Renderer.__init__` and `manual_drive.main`). `simulator/__init__.py` does not import them,
   so the engine works without Pygame installed (checked by a test that imports in a fresh process).
 - The simulator never imports Streamlit; `app.py` is never imported by other modules.
-- The Safety Oracle (later phase) must judge telemetry only, never controller internals.
+- The Safety Oracle (`validation/`) judges Phase 7 `RiskAssessment` / telemetry-derived metrics only, never controller internals.
 
 ## Conventions
 Metres, seconds, m/s, radians, curvature in 1/m. x forward, y LEFT, heading counter-clockwise from +x.
@@ -141,3 +144,8 @@ model clamps and integrates → new `VehicleState` → `TelemetryRecorder` row �
   `R = 100 * (0.40 * S + 0.25 * L + 0.15 * E + 0.20 * P)`, where each factor `S`, `L`, `E`, `P` is normalized into `[0.0, 1.0]` before applying weights.
 - **Physical ground-truth vs. faulted observations:** When fault telemetry columns (`fault_active`, `true_lateral_error_m`, `true_heading_error_rad`, `true_curvature_1pm`) are present, Severity and Likelihood evaluate physical truth (`true_lateral_error_m`, `true_heading_error_rad`) so missing-data `NaN`/`zero` fills cannot mask physical excursions, while Propagation measures active-fault/invalid-sensor fraction, error growth, sensor-vs-truth discrepancy, and RMS steering rate.
 - **Strict validation (`InsufficientDataError`, `RiskValidationError`):** Rejects `SimulationStatus.ERROR`, empty/single-row telemetry (`< 2` rows), missing required columns, partial fault columns, non-increasing/negative time, negative speed, invalid booleans, `NaN` physical errors, and mismatched `ScenarioConfig` metadata.
+
+## Phase 8 Safety Oracle design
+- **Deterministic single-run interpretation (`validation/safety_oracle.py`):** Evaluates Phase 7 `RiskAssessment` outputs without altering `R` or factor scores, producing `SafetyDecision` with `SafetyOutcome` (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`), full `rule_evaluations`, `triggered_rules`, and JSON `.to_dict()` serialization.
+- **Threshold & factor gating (`validation/oracle_config.py`):** Gates `SimulationStatus.TERMINATED_EARLY`, master risk `R` (`< 25.0` pass, `[25.0, 60.0)` review, `>= 60.0` block), individual factors `S`, `L`, `P` (leaving `Exposure E` non-gated independently so scenario difficulty alone does not fail clean tracking), lane `departure_fraction`, and completeness checks (`curvature_available`, `min_pass_duration_s`).
+- **Fail-closed & strict validation (`validation/oracle_models.py`):** `evaluate()` raises `InsufficientAssessmentError` / `OracleValidationError` on missing/corrupted/errored assessments; `evaluate_run(..., fail_closed=True)` catches Phase 7 `InsufficientDataError` / `RiskValidationError` and returns `BLOCK_RELEASE` with `data_sufficient=False`, `risk_score=None`, and `assessment=None` (`fail_closed=False` re-raises). Batch methods preserve exact input order and never silently skip failed runs.

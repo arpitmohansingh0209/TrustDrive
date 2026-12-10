@@ -79,8 +79,8 @@ pytest -v
 | Phase 4 | Candidate controller and comparison | Pending |
 | Phase 5 | Scenario generation | Pending |
 | Phase 6 | Sensor fault injection | Completed |
-| Phase 7 | Risk engine | Implemented (pending review/commit) |
-| Phase 8 | Safety Oracle, metrics, and release decision | Pending |
+| Phase 7 | Risk engine | Completed |
+| Phase 8 | Safety Oracle | Implemented (pending review/commit) |
 | Phase 9 | Streamlit dashboard and integration | Pending |
 
 *Update this table whenever a phase is completed or the scope changes.*

@@ -1,6 +1,28 @@
 # Changelog
 
-Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, and Phase 7 are kept in separate sections.
+Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, and Phase 8 are kept in separate sections.
+
+## Phase 8 – Safety Oracle
+
+### New files
+- `validation/oracle_config.py`: `SafetyOracleConfig` and `DEFAULT_ORACLE_CONFIG` defining configurable illustrative prototype thresholds for `R`, `S`, `L`, `P`, lane-departure fraction, early termination, and data completeness.
+- `validation/oracle_models.py`: `SafetyOutcome` (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`), `RuleEvaluation`, `SafetyDecision` (with strict invariant validation and `.to_dict()` JSON serialization), `OracleValidationError`, and `InsufficientAssessmentError`.
+- `validation/safety_oracle.py`: deterministic, explainable `SafetyOracle` (`evaluate()`, `evaluate_batch()`, `evaluate_run()`, `evaluate_runs_batch()`) plus `evaluate_safety()` and `evaluate_run_safety()`.
+- `tests/test_safety_oracle.py`: 25 unit and integration tests covering config validation, explicit `PASS`, invariants, boundaries, factor overrides, invalid/missing data, `fail_closed` behavior, deterministic batch ordering, all 12 clean `S1`–`S6` runs, faulted runs, CSV round-trips, and package isolation.
+- `PHASE_8_PROGRESS.md`: Phase 8 design summary, threshold validation on `S1`–`S6`, prototype defaults, and verification results.
+
+### Modified files
+- `validation/__init__.py`: exported public Safety Oracle configuration, models, exceptions, and evaluation APIs.
+- `ARCHITECTURE.md`, `PROJECT_STATUS.md`, `README.md`, `CHANGELOG.md`, `PHASE_COMMANDS.md`.
+
+### Deleted files
+None.
+
+### Important technical changes
+- Interprets Phase 7 `RiskAssessment` results without altering the master risk formula `R = 100 * (0.40*S + 0.25*L + 0.15*E + 0.20*P)` or factor normalization.
+- Evaluates deterministic rules across simulation status (`TERMINATED_EARLY`), master risk `R` (`< 25.0` pass, `[25.0, 60.0)` review, `>= 60.0` block), individual factors `S`, `L`, `P` (without independently gating scenario `Exposure E`), lane-departure fraction, and data completeness (`curvature_available`, `min_pass_duration_s`).
+- Supports `fail_closed=True` in `evaluate_run()` / `evaluate_runs_batch()` to return `BLOCK_RELEASE` (`data_sufficient=False`, `risk_score=None`, `assessment=None`) when Phase 7 rejects unscorable telemetry, while preserving `fail_closed=False` exception propagation and strict `evaluate()` validation.
+- Verified with `.\.venv\Scripts\python.exe -m pytest -q`: **362 passed in 19.93s**, `compileall` exited 0, and `git diff --check` clean.
 
 ## Phase 7 – Risk Engine
 
