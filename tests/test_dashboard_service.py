@@ -24,24 +24,25 @@ def test_theme_palette_and_streamlit_config():
     project_root = Path(__file__).resolve().parent.parent
     toml_text = (project_root / ".streamlit" / "config.toml").read_text(encoding="utf-8")
     assert 'base = "dark"' in toml_text
-    assert 'backgroundColor = "#0E1012"' in toml_text
-    assert 'secondaryBackgroundColor = "#16191D"' in toml_text
-    assert 'textColor = "#EAE6DF"' in toml_text
-    assert 'primaryColor = "#D98A36"' in toml_text
+    assert 'backgroundColor = "#181C22"' in toml_text
+    assert 'secondaryBackgroundColor = "#222831"' in toml_text
+    assert 'textColor = "#F5F7FA"' in toml_text
+    assert 'primaryColor = "#FF9124"' in toml_text
 
-    assert theme.PALETTE.background == "#0E1012"
-    assert theme.PALETTE.surface == "#16191D"
-    assert theme.PALETTE.elevated_surface == "#1E2228"
-    assert theme.PALETTE.border == "#2B3038"
-    assert theme.PALETTE.text_primary == "#EAE6DF"
-    assert theme.PALETTE.text_secondary == "#9499A1"
-    assert theme.PALETTE.candidate_amber == "#D98A36"
-    assert theme.PALETTE.baseline_titanium == "#8F98A3"
-    assert theme.outcome_color("PASS") == "#6F9E78"
-    assert theme.outcome_color("REVIEW_REQUIRED") == "#D49A3A"
-    assert theme.outcome_color("BLOCK_RELEASE") == "#C95649"
+    assert theme.PALETTE.background == "#181C22"
+    assert theme.PALETTE.surface == "#222831"
+    assert theme.PALETTE.elevated_surface == "#2C3440"
+    assert theme.PALETTE.border == "#3D4756"
+    assert theme.PALETTE.text_primary == "#F5F7FA"
+    assert theme.PALETTE.text_secondary == "#B8C1CC"
+    assert theme.PALETTE.candidate_amber == "#FF9124"
+    assert theme.PALETTE.baseline_titanium == "#CBD5E1"
+    assert theme.outcome_color("PASS") == "#2ECC71"
+    assert theme.outcome_color("REVIEW_REQUIRED") == "#FACC15"
+    assert theme.outcome_color("BLOCK_RELEASE") == "#F45B5B"
     assert "BLOCK RELEASE" in theme.outcome_badge_html("BLOCK_RELEASE")
-    assert "--td-bg: #0E1012;" in theme.base_css()
+    assert "--td-bg: #181C22;" in theme.base_css()
+    assert '[data-testid="stMetric"]' in theme.base_css()
 
 
 def test_fault_profile_construction_and_validation():

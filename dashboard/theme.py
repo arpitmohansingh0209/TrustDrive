@@ -7,21 +7,21 @@ from typing import Any, Dict
 
 @dataclass(frozen=True)
 class ProvingGroundPalette:
-    """Cohesive graphite, instrument-amber, and muted-sage automotive palette."""
+    """High-contrast slate, motorsport-amber, and emerald automotive palette."""
 
-    background: str = "#0E1012"
-    surface: str = "#16191D"
-    elevated_surface: str = "#1E2228"
-    border: str = "#2B3038"
-    text_primary: str = "#EAE6DF"
-    text_secondary: str = "#9499A1"
-    candidate_amber: str = "#D98A36"
-    baseline_titanium: str = "#8F98A3"
-    status_pass: str = "#6F9E78"
-    status_review: str = "#D49A3A"
-    status_block: str = "#C95649"
-    road_asphalt: str = "#23272C"
-    road_marking: str = "#D8C79B"
+    background: str = "#181C22"
+    surface: str = "#222831"
+    elevated_surface: str = "#2C3440"
+    border: str = "#3D4756"
+    text_primary: str = "#F5F7FA"
+    text_secondary: str = "#B8C1CC"
+    candidate_amber: str = "#FF9124"
+    baseline_titanium: str = "#CBD5E1"
+    status_pass: str = "#2ECC71"
+    status_review: str = "#FACC15"
+    status_block: str = "#F45B5B"
+    road_asphalt: str = "#2D333B"
+    road_marking: str = "#F3DFB0"
 
 
 PALETTE = ProvingGroundPalette()
@@ -101,6 +101,19 @@ def base_css() -> str:
     border: 1px solid {PALETTE.border};
     border-radius: 6px;
     padding: 0.85rem 1rem;
+}}
+[data-testid="stMetric"] {{
+    background-color: {PALETTE.surface};
+    border: 1px solid {PALETTE.border};
+    border-radius: 6px;
+    padding: 0.7rem 0.9rem;
+}}
+[data-testid="stMetricLabel"] {{
+    color: {PALETTE.text_secondary};
+}}
+[data-testid="stMetricValue"] {{
+    color: {PALETTE.text_primary};
+    font-variant-numeric: tabular-nums;
 }}
 .td-metric-value {{
     font-variant-numeric: tabular-nums;

@@ -1,6 +1,29 @@
 # Changelog
 
-Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, and Phase 10 are kept in separate sections.
+Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, Phase 10, Phase 11, and Phase 12 are kept in separate sections.
+
+## Phase 12 – Final Validation, Project Readiness & Visual Polish
+
+### New files
+- `PHASE_12_HANDOVER.md`: Final project handover containing verified end-to-end validation results, refreshed palette specification, 5–10 minute live demo guide, technical evaluator Q&A, and known limitations.
+
+### Modified files
+- `.streamlit/config.toml`, `dashboard/theme.py`, `dashboard/assets/viewport_3d.html`: Refreshed the dashboard theme to a brighter, higher-contrast Proving-Ground slate palette (`#181C22` background, `#222831` surface, `#2C3440` elevated, `#3D4756` border, `#F5F7FA` primary text, `#B8C1CC` secondary text, `#FF9124` Candidate amber, `#CBD5E1` Baseline titanium, `#2ECC71` PASS, `#FACC15` REVIEW, `#F45B5B` BLOCK) plus styled `st.metric` cards.
+- `tests/test_dashboard_service.py`, `tests/test_dashboard_charts.py`: Updated theme/chart background assertions for the refreshed palette.
+- `PROJECT_STATUS.md`, `README.md`, `CHANGELOG.md`: Updated documentation to reflect Phase 11 commit `0285e74` and Phase 12 final readiness.
+
+### Important technical notes
+- Zero Phase 1–10 simulation, controller, fault, risk, oracle, comparison, or release-gate formulas or thresholds were modified.
+- `simulator/rendering.py.backup` remains untouched and untracked.
+
+## Phase 11 – Interactive Streamlit Dashboard
+
+### New & modified files
+- `.streamlit/config.toml`, `dashboard/__init__.py`, `dashboard/theme.py`, `dashboard/service.py`, `dashboard/scene_3d.py`, `dashboard/charts.py`, `dashboard/guide.py`, `dashboard/views.py`, `app.py`
+- `dashboard/assets/three.min.js` (`0.147.0` / `r147`, MIT), `dashboard/assets/LICENSE-three.txt`, `dashboard/assets/viewport_3d.html`
+- `tests/test_dashboard_service.py` (11), `tests/test_scene_3d.py` (6), `tests/test_dashboard_charts.py` (7), `tests/test_app.py` (8), `tests/test_dashboard_guide.py` (14)
+- `PROJECT_STATUS.md`, `PHASE_11_HANDOVER.md`
+- Commit: `0285e74` – Phase 11: Implement interactive Streamlit dashboard (441 passed).
 
 ## Phase 10 – Release Gates
 

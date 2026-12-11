@@ -73,7 +73,7 @@ def test_chart_creation_across_all_display_modes(mode):
         assert isinstance(chart, alt.TopLevelMixin)
         spec = chart.to_dict()
         assert "config" in spec
-        assert spec["config"]["background"] == "#16191D"
+        assert spec["config"]["background"] == "#222831"
 
 
 def test_risk_explainability_weights_sum_and_dominant_factor():

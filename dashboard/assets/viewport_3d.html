@@ -9,8 +9,8 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    background: #0E1012;
-    color: #EAE6DF;
+    background: #181C22;
+    color: #F5F7FA;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     user-select: none;
   }
@@ -19,8 +19,8 @@
     flex-direction: column;
     width: 100%;
     height: 100%;
-    background: #0E1012;
-    border: 1px solid #2B3038;
+    background: #181C22;
+    border: 1px solid #3D4756;
     border-radius: 6px;
     overflow: hidden;
   }
@@ -28,7 +28,7 @@
     position: relative;
     flex: 1 1 auto;
     min-height: 360px;
-    background: #0E1012;
+    background: #181C22;
   }
   #scene-canvas {
     display: block;
@@ -41,8 +41,8 @@
     position: absolute;
     top: 12px;
     left: 12px;
-    background: rgba(22, 25, 29, 0.90);
-    border: 1px solid #2B3038;
+    background: rgba(34, 40, 49, 0.92);
+    border: 1px solid #3D4756;
     border-radius: 5px;
     padding: 9px 12px;
     min-width: 245px;
@@ -52,7 +52,7 @@
   .hud-title {
     font-weight: 600;
     font-size: 12px;
-    color: #EAE6DF;
+    color: #F5F7FA;
     letter-spacing: 0.03em;
     margin-bottom: 6px;
     display: flex;
@@ -68,8 +68,8 @@
     font-size: 11.5px;
     font-variant-numeric: tabular-nums;
   }
-  .hud-k { color: #9499A1; }
-  .hud-v { color: #EAE6DF; text-align: right; }
+  .hud-k { color: #B8C1CC; }
+  .hud-v { color: #F5F7FA; text-align: right; }
   .hud-top-right {
     position: absolute;
     top: 12px;
@@ -87,9 +87,9 @@
     font-size: 11px;
     font-weight: 600;
     letter-spacing: 0.04em;
-    background: rgba(22, 25, 29, 0.92);
-    border: 1px solid #2B3038;
-    color: #EAE6DF;
+    background: rgba(34, 40, 49, 0.94);
+    border: 1px solid #3D4756;
+    color: #F5F7FA;
   }
   .legend-row {
     position: absolute;
@@ -98,12 +98,12 @@
     display: flex;
     gap: 12px;
     align-items: center;
-    background: rgba(22, 25, 29, 0.88);
-    border: 1px solid #2B3038;
+    background: rgba(34, 40, 49, 0.90);
+    border: 1px solid #3D4756;
     border-radius: 4px;
     padding: 4px 10px;
     font-size: 11px;
-    color: #9499A1;
+    color: #B8C1CC;
     pointer-events: none;
   }
   .swatch {
@@ -115,8 +115,8 @@
     vertical-align: -1px;
   }
   .control-bar {
-    background: #16191D;
-    border-top: 1px solid #2B3038;
+    background: #222831;
+    border-top: 1px solid #3D4756;
     padding: 8px 12px;
     display: flex;
     flex-wrap: wrap;
@@ -130,9 +130,9 @@
     gap: 4px;
   }
   .ctrl-btn {
-    background: #1E2228;
-    color: #EAE6DF;
-    border: 1px solid #2B3038;
+    background: #2C3440;
+    color: #F5F7FA;
+    border: 1px solid #3D4756;
     border-radius: 4px;
     padding: 5px 10px;
     font-size: 11.5px;
@@ -140,17 +140,17 @@
     cursor: pointer;
     transition: border-color 0.12s, background-color 0.12s;
   }
-  .ctrl-btn:hover { border-color: #9499A1; }
+  .ctrl-btn:hover { border-color: #B8C1CC; }
   .ctrl-btn.primary {
-    background: #D98A36;
-    border-color: #D98A36;
-    color: #0E1012;
+    background: #FF9124;
+    border-color: #FF9124;
+    color: #181C22;
     font-weight: 600;
   }
   .ctrl-btn.active {
-    border-color: #D98A36;
-    color: #D98A36;
-    background: #23272E;
+    border-color: #FF9124;
+    color: #FF9124;
+    background: #2C3440;
   }
   .scrubber-wrap {
     flex: 1 1 180px;
@@ -161,7 +161,7 @@
   }
   input[type="range"] {
     flex: 1;
-    accent-color: #D98A36;
+    accent-color: #FF9124;
     height: 4px;
     cursor: pointer;
   }
@@ -169,12 +169,12 @@
     font-family: Consolas, monospace;
     font-size: 11.5px;
     font-variant-numeric: tabular-nums;
-    color: #EAE6DF;
+    color: #F5F7FA;
     min-width: 96px;
     text-align: right;
   }
   .group-label {
-    color: #9499A1;
+    color: #B8C1CC;
     font-size: 11px;
     margin-right: 2px;
   }
@@ -184,9 +184,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    color: #C95649;
+    color: #F45B5B;
     font-size: 13px;
-    background: rgba(14, 16, 18, 0.9);
+    background: rgba(24, 28, 34, 0.92);
   }
 </style>
 </head>
@@ -198,7 +198,7 @@
     <div class="hud-top-left" id="hud-left">
       <div class="hud-title">
         <span id="hud-scenario">S4</span>
-        <span id="hud-mode-tag" style="color:#D98A36;">COMPARE</span>
+        <span id="hud-mode-tag" style="color:#FF9124;">COMPARE</span>
       </div>
       <div class="hud-grid">
         <span class="hud-k">Time</span><span class="hud-v" id="v-time">0.00 s</span>
@@ -216,10 +216,10 @@
     </div>
 
     <div class="legend-row">
-      <span><span class="swatch" style="background:#D98A36;"></span>Candidate LKA</span>
-      <span><span class="swatch" style="background:#8F98A3;"></span>Baseline LKA</span>
-      <span><span class="swatch" style="background:#D8C79B;"></span>Lane Edges</span>
-      <span><span class="swatch" style="background:#C95649;"></span>Off-road Limit</span>
+      <span><span class="swatch" style="background:#FF9124;"></span>Candidate LKA</span>
+      <span><span class="swatch" style="background:#CBD5E1;"></span>Baseline LKA</span>
+      <span><span class="swatch" style="background:#F3DFB0;"></span>Lane Edges</span>
+      <span><span class="swatch" style="background:#F45B5B;"></span>Off-road Limit</span>
     </div>
     <div class="empty-banner" id="empty-banner" style="display:none;"></div>
   </div>
@@ -295,7 +295,7 @@
   scene.add(dirLight);
 
   // Subtle ground grid centered on initial vehicle area / curve extent.
-  const grid = new THREE.GridHelper(600, 60, 0x2B3038, 0x1B1F25);
+  const grid = new THREE.GridHelper(600, 60, 0x3D4756, 0x262D37);
   grid.position.y = -0.04;
   scene.add(grid);
 

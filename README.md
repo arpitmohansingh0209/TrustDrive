@@ -9,8 +9,8 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phases 1–9 complete; Phase 10 (Release Gates) implemented and verified locally on Windows. See `PROJECT_STATUS.md`.
-Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
+**Current status:** Phases 1–12 complete (software-only SIL proof of concept; see `PROJECT_STATUS.md` and `PHASE_12_HANDOVER.md`).
+Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md`, `PHASE_12_HANDOVER.md`.
 
 ## Units and sign conventions
 
@@ -268,6 +268,18 @@ print(decision.explanation)
 # save_release_json(decision)  # optional persistence under data/releases/
 ```
 
+## Interactive Dashboard (Phase 11 & Phase 12)
+
+Launch the Streamlit dashboard from the `TrustDrive` folder with `.venv` active:
+
+```powershell
+streamlit run app.py
+```
+
+Two workspace views are provided:
+- **Scenario Lab & 3D Replay:** Select scenarios `S1`–`S6`, choose controller display (`Candidate LKA`, `Baseline LKA`, or `Compare`), select a fault profile (`None (Clean)`, `Sensor Bias`, `Missing Data`, `Signal Delay`), and click **Run Simulation**. Includes a telemetry-driven offline Three.js (`0.147.0` / `r147`) 3D replay viewport, a 7-part **Simulation Explanation** (with verified `st.latex()` equations), full-width Altair charts (Lateral Error Envelope, Steering & Heading Response, Risk `S/L/E/P` Breakdown), and a **Scenario & Fault Guide**.
+- **Suite Release Gate (`S1`–`S6`):** Evaluates all six preset scenarios under the active fault profile via Phase 9 `ControllerComparator.summarize_batch()` and Phase 10 `evaluate_release_gates()`, surfacing the aggregate verdict (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`), coverage accounting, regressions, and scenario drill-down.
+
 ## Using VS Code
 
 1. *File → Open Folder…* and choose the `TrustDrive` folder.
@@ -287,6 +299,8 @@ print(decision.explanation)
 | `analysis/` | Risk Engine (Phase 7) |
 | `comparison/` | Baseline vs Candidate comparison, fairness guards, and CLI runner (Phase 9) |
 | `release/` | Batch release gates, regression checks, coverage rules, and JSON serialization (Phase 10) |
+| `dashboard/` | Streamlit UI theme, service bridge, offline 3D scene builder, Altair charts, guides, and views (Phases 11–12) |
+| `.streamlit/` | Streamlit dark high-contrast theme configuration |
 | `data/scenarios/` | Scenario JSON files |
 | `data/results/` | Telemetry and result CSV files (git-ignored) |
 | `data/comparisons/` | Optional comparison JSON outputs (git-ignored) |
