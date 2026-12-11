@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #0E1012;
+    color: #EAE6DF;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    user-select: none;
+  }
+  .viewport-shell {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+    background: #0E1012;
+    border: 1px solid #2B3038;
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  .canvas-wrap {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 360px;
+    background: #0E1012;
+  }
+  #scene-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    cursor: grab;
+  }
+  #scene-canvas:active { cursor: grabbing; }
+  .hud-top-left {
+    position: absolute;
+    top: 12px;
+    left: 12px;
+    background: rgba(22, 25, 29, 0.90);
+    border: 1px solid #2B3038;
+    border-radius: 5px;
+    padding: 9px 12px;
+    min-width: 245px;
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .hud-title {
+    font-weight: 600;
+    font-size: 12px;
+    color: #EAE6DF;
+    letter-spacing: 0.03em;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .hud-grid {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 3px 12px;
+    font-family: Consolas, "JetBrains Mono", monospace;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+  }
+  .hud-k { color: #9499A1; }
+  .hud-v { color: #EAE6DF; text-align: right; }
+  .hud-top-right {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: flex-end;
+    pointer-events: none;
+  }
+  .pill {
+    padding: 4px 9px;
+    border-radius: 4px;
+    font-family: Consolas, monospace;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    background: rgba(22, 25, 29, 0.92);
+    border: 1px solid #2B3038;
+    color: #EAE6DF;
+  }
+  .legend-row {
+    position: absolute;
+    bottom: 10px;
+    left: 12px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    background: rgba(22, 25, 29, 0.88);
+    border: 1px solid #2B3038;
+    border-radius: 4px;
+    padding: 4px 10px;
+    font-size: 11px;
+    color: #9499A1;
+    pointer-events: none;
+  }
+  .swatch {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    margin-right: 5px;
+    vertical-align: -1px;
+  }
+  .control-bar {
+    background: #16191D;
+    border-top: 1px solid #2B3038;
+    padding: 8px 12px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    font-size: 12px;
+  }
+  .btn-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .ctrl-btn {
+    background: #1E2228;
+    color: #EAE6DF;
+    border: 1px solid #2B3038;
+    border-radius: 4px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: border-color 0.12s, background-color 0.12s;
+  }
+  .ctrl-btn:hover { border-color: #9499A1; }
+  .ctrl-btn.primary {
+    background: #D98A36;
+    border-color: #D98A36;
+    color: #0E1012;
+    font-weight: 600;
+  }
+  .ctrl-btn.active {
+    border-color: #D98A36;
+    color: #D98A36;
+    background: #23272E;
+  }
+  .scrubber-wrap {
+    flex: 1 1 180px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 160px;
+  }
+  input[type="range"] {
+    flex: 1;
+    accent-color: #D98A36;
+    height: 4px;
+    cursor: pointer;
+  }
+  .time-readout {
+    font-family: Consolas, monospace;
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    color: #EAE6DF;
+    min-width: 96px;
+    text-align: right;
+  }
+  .group-label {
+    color: #9499A1;
+    font-size: 11px;
+    margin-right: 2px;
+  }
+  .empty-banner {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #C95649;
+    font-size: 13px;
+    background: rgba(14, 16, 18, 0.9);
+  }
+</style>
+</head>
+<body>
+<div class="viewport-shell">
+  <div class="canvas-wrap" id="canvas-wrap">
+    <canvas id="scene-canvas"></canvas>
+
+    <div class="hud-top-left" id="hud-left">
+      <div class="hud-title">
+        <span id="hud-scenario">S4</span>
+        <span id="hud-mode-tag" style="color:#D98A36;">COMPARE</span>
+      </div>
+      <div class="hud-grid">
+        <span class="hud-k">Time</span><span class="hud-v" id="v-time">0.00 s</span>
+        <span class="hud-k">Speed</span><span class="hud-v" id="v-speed">0.00 m/s</span>
+        <span class="hud-k">True Lat Err</span><span class="hud-v" id="v-true-lat">0.000 m</span>
+        <span class="hud-k">Obs Lat Err</span><span class="hud-v" id="v-obs-lat">0.000 m</span>
+        <span class="hud-k">Steering</span><span class="hud-v" id="v-steer">0.000 rad</span>
+        <span class="hud-k">Sensor</span><span class="hud-v" id="v-sensor">VALID</span>
+      </div>
+    </div>
+
+    <div class="hud-top-right">
+      <div class="pill" id="pill-status">STATUS</div>
+      <div class="pill" id="pill-fault" style="display:none;">TELEMETRY FAULT</div>
+    </div>
+
+    <div class="legend-row">
+      <span><span class="swatch" style="background:#D98A36;"></span>Candidate LKA</span>
+      <span><span class="swatch" style="background:#8F98A3;"></span>Baseline LKA</span>
+      <span><span class="swatch" style="background:#D8C79B;"></span>Lane Edges</span>
+      <span><span class="swatch" style="background:#C95649;"></span>Off-road Limit</span>
+    </div>
+    <div class="empty-banner" id="empty-banner" style="display:none;"></div>
+  </div>
+
+  <div class="control-bar">
+    <div class="btn-group">
+      <button class="ctrl-btn primary" id="btn-play">Pause</button>
+      <button class="ctrl-btn" id="btn-replay">Replay</button>
+    </div>
+
+    <div class="scrubber-wrap">
+      <input type="range" id="scrubber" min="0" max="1" step="0.01" value="0" />
+      <span class="time-readout" id="time-readout">0.00 / 0.00 s</span>
+    </div>
+
+    <div class="btn-group" id="speed-group">
+      <span class="group-label">Speed</span>
+      <button class="ctrl-btn" data-speed="0.5">0.5x</button>
+      <button class="ctrl-btn active" data-speed="1">1x</button>
+      <button class="ctrl-btn" data-speed="2">2x</button>
+      <button class="ctrl-btn" data-speed="4">4x</button>
+    </div>
+
+    <div class="btn-group" id="cam-group">
+      <span class="group-label">Cam</span>
+      <button class="ctrl-btn active" data-cam="chase">Chase</button>
+      <button class="ctrl-btn" data-cam="overhead">Overhead</button>
+      <button class="ctrl-btn" data-cam="hood">Hood</button>
+    </div>
+
+    <div class="btn-group" id="mode-group">
+      <span class="group-label">View</span>
+      <button class="ctrl-btn" data-mode="candidate">Candidate</button>
+      <button class="ctrl-btn" data-mode="baseline">Baseline</button>
+      <button class="ctrl-btn" data-mode="compare">Compare</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/*__THREE_JS_INLINE__*/
+</script>
+<script>
+(function() {
+  "use strict";
+  const DATA = __TRUSTDRIVE_SCENE_JSON__;
+  const PAL = DATA.palette;
+
+  const canvas = document.getElementById("scene-canvas");
+  const wrap = document.getElementById("canvas-wrap");
+  const emptyBanner = document.getElementById("empty-banner");
+
+  if (typeof THREE === "undefined") {
+    emptyBanner.style.display = "flex";
+    emptyBanner.textContent = "Three.js failed to initialize in offline viewport.";
+    return;
+  }
+
+  // ---- Renderer, Scene, Camera, Lighting -----------------------------------
+  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, powerPreference: "high-performance" });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setClearColor(new THREE.Color(PAL.background), 1);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(new THREE.Color(PAL.background), 140, 420);
+
+  const camera = new THREE.PerspectiveCamera(50, 1.6, 0.2, 800);
+
+  const hemiLight = new THREE.HemisphereLight(0xEAE6DF, 0x1E2228, 0.85);
+  scene.add(hemiLight);
+  const dirLight = new THREE.DirectionalLight(0xFFF6E8, 0.85);
+  dirLight.position.set(60, 110, 40);
+  scene.add(dirLight);
+
+  // Subtle ground grid centered on initial vehicle area / curve extent.
+  const grid = new THREE.GridHelper(600, 60, 0x2B3038, 0x1B1F25);
+  grid.position.y = -0.04;
+  scene.add(grid);
+
+  // ---- Road Geometry (strictly from Road.centreline_xy / boundary_xy) ------
+  function buildRibbonMesh(leftPts, rightPts, closed, yLevel, colorHex, opacity) {
+    const n = leftPts.length;
+    if (n < 2) return null;
+    const positions = [];
+    const indices = [];
+    for (let i = 0; i < n; i++) {
+      positions.push(leftPts[i][0], yLevel, leftPts[i][1]);
+      positions.push(rightPts[i][0], yLevel, rightPts[i][1]);
+    }
+    const segs = closed ? n : n - 1;
+    for (let i = 0; i < segs; i++) {
+      const iNext = (i + 1) % n;
+      const a = 2 * i, b = 2 * i + 1;
+      const c = 2 * iNext, d = 2 * iNext + 1;
+      indices.push(a, b, c, b, d, c);
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    const mat = new THREE.MeshLambertMaterial({
+      color: new THREE.Color(colorHex),
+      side: THREE.DoubleSide,
+      transparent: opacity < 1.0,
+      opacity: opacity
+    });
+    return new THREE.Mesh(geom, mat);
+  }
+
+  function buildPolyline(ptsXZ, yLevel, colorHex, closed, dashed, opacity) {
+    if (!ptsXZ || ptsXZ.length < 2) return null;
+    const vecs = ptsXZ.map(p => new THREE.Vector3(p[0], yLevel, p[1]));
+    if (closed) vecs.push(vecs[0].clone());
+    const geom = new THREE.BufferGeometry().setFromPoints(vecs);
+    let mat;
+    if (dashed) {
+      mat = new THREE.LineDashedMaterial({
+        color: new THREE.Color(colorHex),
+        dashSize: 3.0,
+        gapSize: 3.0,
+        transparent: opacity < 1.0,
+        opacity: opacity
+      });
+    } else {
+      mat = new THREE.LineBasicMaterial({
+        color: new THREE.Color(colorHex),
+        transparent: opacity < 1.0,
+        opacity: opacity
+      });
+    }
+    const line = new THREE.Line(geom, mat);
+    if (dashed) line.computeLineDistances();
+    return line;
+  }
+
+  const road = DATA.road;
+  const closed = !!road.is_closed_loop;
+
+  // Off-road shoulder margins + main asphalt + markings
+  const leftShoulder = buildRibbonMesh(road.left_offroad_xz, road.left_edge_xz, closed, -0.015, "#171A1E", 1.0);
+  const rightShoulder = buildRibbonMesh(road.right_edge_xz, road.right_offroad_xz, closed, -0.015, "#171A1E", 1.0);
+  const asphalt = buildRibbonMesh(road.left_edge_xz, road.right_edge_xz, closed, 0.0, PAL.asphalt, 1.0);
+  if (leftShoulder) scene.add(leftShoulder);
+  if (rightShoulder) scene.add(rightShoulder);
+  if (asphalt) scene.add(asphalt);
+
+  const leftLine = buildPolyline(road.left_edge_xz, 0.012, PAL.marking, closed, false, 0.92);
+  const rightLine = buildPolyline(road.right_edge_xz, 0.012, PAL.marking, closed, false, 0.92);
+  const centreLine = buildPolyline(road.centreline_xz, 0.014, PAL.marking, closed, true, 0.72);
+  const leftOffLine = buildPolyline(road.left_offroad_xz, 0.01, PAL.block, closed, true, 0.45);
+  const rightOffLine = buildPolyline(road.right_offroad_xz, 0.01, PAL.block, closed, true, 0.45);
+  [leftLine, rightLine, centreLine, leftOffLine, rightOffLine].forEach(l => { if (l) scene.add(l); });
+
+  // ---- Trajectory Lines (Candidate & Baseline) -----------------------------
+  function trajPolyline(traj, yLevel, colorHex, opacity) {
+    const pts = [];
+    for (let i = 0; i < traj.sample_count; i++) {
+      if (traj.x[i] !== null && traj.z[i] !== null) {
+        pts.push(new THREE.Vector3(traj.x[i], yLevel, traj.z[i]));
+      }
+    }
+    if (pts.length < 2) return null;
+    const geom = new THREE.BufferGeometry().setFromPoints(pts);
+    const mat = new THREE.LineBasicMaterial({
+      color: new THREE.Color(colorHex),
+      transparent: opacity < 1.0,
+      opacity: opacity
+    });
+    return new THREE.Line(geom, mat);
+  }
+
+  const candPathLine = trajPolyline(DATA.candidate, 0.032, PAL.candidate, 0.88);
+  const basePathLine = trajPolyline(DATA.baseline, 0.026, PAL.baseline, 0.72);
+  if (candPathLine) scene.add(candPathLine);
+  if (basePathLine) scene.add(basePathLine);
+
+  // ---- Vehicle Builder (rear axle at local (0, 0, 0)) ----------------------
+  function createVehicleRig(bodyColorHex, isGhost) {
+    const vSpec = DATA.vehicle;
+    const wb = vSpec.wheelbase_m;
+    const totalLen = vSpec.rear_overhang_m + wb + vSpec.front_overhang_m;
+    const centerX = (wb + vSpec.front_overhang_m - vSpec.rear_overhang_m) * 0.5;
+    const width = vSpec.width_m;
+    const wheelR = 0.34;
+    const wheelW = 0.24;
+    const trackHalf = width * 0.5 - 0.06;
+
+    const root = new THREE.Group();
+
+    const bodyMat = new THREE.MeshLambertMaterial({
+      color: new THREE.Color(bodyColorHex),
+      transparent: isGhost,
+      opacity: isGhost ? 0.32 : 0.96,
+      wireframe: false
+    });
+    const trimMat = new THREE.MeshLambertMaterial({
+      color: new THREE.Color(isGhost ? bodyColorHex : "#1A1D22"),
+      transparent: isGhost,
+      opacity: isGhost ? 0.38 : 0.98
+    });
+    const wheelMat = new THREE.MeshLambertMaterial({
+      color: new THREE.Color(isGhost ? bodyColorHex : "#111316"),
+      transparent: isGhost,
+      opacity: isGhost ? 0.40 : 1.0
+    });
+
+    // Lower chassis
+    const chassisGeom = new THREE.BoxGeometry(totalLen, 0.52, width * 0.92);
+    const chassis = new THREE.Mesh(chassisGeom, bodyMat);
+    chassis.position.set(centerX, wheelR + 0.24, 0);
+    root.add(chassis);
+
+    // Cabin
+    const cabinGeom = new THREE.BoxGeometry(totalLen * 0.48, 0.44, width * 0.78);
+    const cabin = new THREE.Mesh(cabinGeom, trimMat);
+    cabin.position.set(centerX - 0.15, wheelR + 0.68, 0);
+    root.add(cabin);
+
+    // Ghost wireframe outline for clarity in Compare mode
+    if (isGhost) {
+      const edges = new THREE.EdgesGeometry(chassisGeom);
+      const wire = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({ color: new THREE.Color(bodyColorHex), transparent: true, opacity: 0.75 })
+      );
+      wire.position.copy(chassis.position);
+      root.add(wire);
+    }
+
+    // Rear axle ground reference pin
+    const axleGeom = new THREE.CylinderGeometry(0.11, 0.11, 0.08, 12);
+    const axlePin = new THREE.Mesh(axleGeom, new THREE.MeshBasicMaterial({ color: new THREE.Color(bodyColorHex) }));
+    axlePin.position.set(0, 0.05, 0);
+    root.add(axlePin);
+
+    // Wheels (cylinder axis along local Z)
+    const wheelGeom = new THREE.CylinderGeometry(wheelR, wheelR, wheelW, 16);
+    wheelGeom.rotateX(Math.PI * 0.5);
+
+    const rl = new THREE.Mesh(wheelGeom, wheelMat);
+    rl.position.set(0, wheelR, -trackHalf);
+    const rr = new THREE.Mesh(wheelGeom, wheelMat);
+    rr.position.set(0, wheelR, trackHalf);
+    root.add(rl, rr);
+
+    const flPivot = new THREE.Group();
+    flPivot.position.set(wb, wheelR, -trackHalf);
+    flPivot.add(new THREE.Mesh(wheelGeom, wheelMat));
+
+    const frPivot = new THREE.Group();
+    frPivot.position.set(wb, wheelR, trackHalf);
+    frPivot.add(new THREE.Mesh(wheelGeom, wheelMat));
+    root.add(flPivot, frPivot);
+
+    // Sensor perception cone (only active for non-ghost vehicle)
+    const sensorGroup = new THREE.Group();
+    const conePts = [
+      new THREE.Vector3(wb + vSpec.front_overhang_m, 0.35, 0),
+      new THREE.Vector3(wb + 10.0, 0.05, -2.0),
+      new THREE.Vector3(wb + 10.0, 0.05, 2.0),
+      new THREE.Vector3(wb + vSpec.front_overhang_m, 0.35, 0)
+    ];
+    const coneLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(conePts),
+      new THREE.LineBasicMaterial({ color: new THREE.Color(PAL.pass), transparent: true, opacity: 0.65 })
+    );
+    sensorGroup.add(coneLine);
+
+    // Bias perceived lane-centre indicator (offset along vehicle left normal -Z)
+    const perceivedPts = [
+      new THREE.Vector3(wb + 1.5, 0.06, 0),
+      new THREE.Vector3(wb + 8.5, 0.06, 0)
+    ];
+    const perceivedLine = new THREE.Line(
+      new THREE.BufferGeometry().setFromPoints(perceivedPts),
+      new THREE.LineDashedMaterial({ color: new THREE.Color(PAL.review), dashSize: 1.0, gapSize: 0.6 })
+    );
+    perceivedLine.computeLineDistances();
+    perceivedLine.visible = false;
+    sensorGroup.add(perceivedLine);
+
+    // Signal delay telemetry ring
+    const delayRingGeom = new THREE.RingGeometry(1.15, 1.32, 28);
+    delayRingGeom.rotateX(-Math.PI * 0.5);
+    const delayRing = new THREE.Mesh(
+      delayRingGeom,
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(PAL.review), side: THREE.DoubleSide, transparent: true, opacity: 0.7 })
+    );
+    delayRing.position.set(centerX, 0.04, 0);
+    delayRing.visible = false;
+    sensorGroup.add(delayRing);
+
+    root.add(sensorGroup);
+
+    return {
+      root: root,
+      bodyMat: bodyMat,
+      flPivot: flPivot,
+      frPivot: frPivot,
+      sensorGroup: sensorGroup,
+      coneLine: coneLine,
+      perceivedLine: perceivedLine,
+      delayRing: delayRing
+    };
+  }
+
+  const candRig = createVehicleRig(PAL.candidate, false);
+  const baseSolidRig = createVehicleRig(PAL.baseline, false);
+  const baseGhostRig = createVehicleRig(PAL.baseline, true);
+  scene.add(candRig.root, baseSolidRig.root, baseGhostRig.root);
+
+  // Early termination markers
+  function createTerminalMarker(terminalXZ) {
+    if (!terminalXZ) return null;
+    const g = new THREE.Group();
+    const pole = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.10, 0.10, 2.2, 12),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(PAL.block) })
+    );
+    pole.position.y = 1.1;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.9, 1.25, 24),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(PAL.block), side: THREE.DoubleSide })
+    );
+    ring.rotation.x = -Math.PI * 0.5;
+    ring.position.y = 0.04;
+    g.add(pole, ring);
+    g.position.set(terminalXZ[0], 0, terminalXZ[1]);
+    return g;
+  }
+
+  const candTermMarker = DATA.candidate.terminated_early ? createTerminalMarker(DATA.candidate.terminal_xz) : null;
+  const baseTermMarker = DATA.baseline.terminated_early ? createTerminalMarker(DATA.baseline.terminal_xz) : null;
+  if (candTermMarker) scene.add(candTermMarker);
+  if (baseTermMarker) scene.add(baseTermMarker);
+
+  // ---- Playback & Camera State ---------------------------------------------
+  let viewMode = DATA.initial_mode || "compare";
+  let camMode = "chase";
+  let playbackSpeed = 1.0;
+  let playing = true;
+  let simTime = 0.0;
+  let lastFrameMs = performance.now();
+
+  // Orbit offset on top of chase/overhead camera
+  let orbitYawOffset = 0.0;
+  let orbitPitchOffset = 0.0;
+  let zoomScale = 1.0;
+  let dragging = false;
+  let dragStartX = 0, dragStartY = 0;
+
+  canvas.addEventListener("pointerdown", e => {
+    dragging = true;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+  });
+  window.addEventListener("pointerup", () => { dragging = false; });
+  window.addEventListener("pointermove", e => {
+    if (!dragging) return;
+    const dx = e.clientX - dragStartX;
+    const dy = e.clientY - dragStartY;
+    dragStartX = e.clientX;
+    dragStartY = e.clientY;
+    orbitYawOffset -= dx * 0.006;
+    orbitPitchOffset = Math.max(-0.45, Math.min(0.65, orbitPitchOffset + dy * 0.005));
+  });
+  canvas.addEventListener("wheel", e => {
+    e.preventDefault();
+    zoomScale = Math.max(0.45, Math.min(2.6, zoomScale * (e.deltaY > 0 ? 1.08 : 0.92)));
+  }, { passive: false });
+
+  // Sample lookup (clamped to terminal sample if one controller ended early)
+  function sampleAtTime(traj, tSec) {
+    const n = traj.sample_count;
+    if (n === 0) return null;
+    let lo = 0, hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if ((traj.t[mid] ?? 0) <= tSec) lo = mid;
+      else hi = mid - 1;
+    }
+    const i = lo;
+    if (traj.x[i] === null || traj.z[i] === null || traj.h[i] === null) return null;
+    return {
+      idx: i,
+      t: traj.t[i] ?? 0,
+      x: traj.x[i],
+      z: traj.z[i],
+      h: traj.h[i],
+      v: traj.v[i],
+      steer: traj.steer[i] ?? 0,
+      obsLat: traj.obs_lat[i],
+      trueLat: traj.true_lat[i],
+      valid: traj.valid[i],
+      fault: traj.fault[i],
+      activeFaults: traj.active_faults[i] || "",
+      ended: (i === n - 1) && tSec >= (traj.duration_s - 1e-6)
+    };
+  }
+
+  function applyRigPose(rig, sample, showSensor) {
+    if (!sample) {
+      rig.root.visible = false;
+      return;
+    }
+    rig.root.visible = true;
+    rig.root.position.set(sample.x, 0, sample.z);
+    rig.root.rotation.y = sample.h;
+    rig.flPivot.rotation.y = sample.steer;
+    rig.frPivot.rotation.y = sample.steer;
+
+    rig.sensorGroup.visible = !!showSensor;
+    if (showSensor) {
+      if (!sample.valid) {
+        rig.coneLine.visible = false;
+      } else {
+        rig.coneLine.visible = true;
+        rig.coneLine.material.color.set(sample.fault ? PAL.review : PAL.pass);
+      }
+      // Perceived lane-centre offset indicator (telemetry bias discrepancy)
+      if (sample.fault && sample.obsLat !== null && sample.trueLat !== null && Math.abs(sample.obsLat - sample.trueLat) > 1e-3) {
+        const diff = sample.obsLat - sample.trueLat;
+        rig.perceivedLine.visible = true;
+        // Vehicle left is -Z in local frame; bias shifts perceived centre relative to car
+        rig.perceivedLine.position.z = diff;
+      } else {
+        rig.perceivedLine.visible = false;
+      }
+      rig.delayRing.visible = !!(sample.fault && DATA.fault_meta.fault_types.includes("signal_delay"));
+    }
+  }
+
+  function updateVisibilityAndHud(candS, baseS) {
+    const primaryTraj = viewMode === "baseline" ? DATA.baseline : DATA.candidate;
+    const primarySample = viewMode === "baseline" ? baseS : candS;
+
+    if (viewMode === "candidate") {
+      applyRigPose(candRig, candS, true);
+      baseSolidRig.root.visible = false;
+      baseGhostRig.root.visible = false;
+      if (candPathLine) candPathLine.visible = true;
+      if (basePathLine) basePathLine.visible = false;
+      if (candTermMarker) candTermMarker.visible = !!(candS && candS.ended);
+      if (baseTermMarker) baseTermMarker.visible = false;
+    } else if (viewMode === "baseline") {
+      candRig.root.visible = false;
+      applyRigPose(baseSolidRig, baseS, true);
+      baseGhostRig.root.visible = false;
+      if (candPathLine) candPathLine.visible = false;
+      if (basePathLine) basePathLine.visible = true;
+      if (candTermMarker) candTermMarker.visible = false;
+      if (baseTermMarker) baseTermMarker.visible = !!(baseS && baseS.ended);
+    } else {
+      applyRigPose(candRig, candS, true);
+      baseSolidRig.root.visible = false;
+      applyRigPose(baseGhostRig, baseS, false);
+      if (candPathLine) candPathLine.visible = true;
+      if (basePathLine) basePathLine.visible = true;
+      if (candTermMarker) candTermMarker.visible = !!(candS && candS.ended);
+      if (baseTermMarker) baseTermMarker.visible = !!(baseS && baseS.ended);
+    }
+
+    document.getElementById("hud-scenario").textContent = DATA.scenario.scenario_id + " (" + DATA.scenario.road_type + ")";
+    const modeTag = document.getElementById("hud-mode-tag");
+    modeTag.textContent = viewMode.toUpperCase();
+    modeTag.style.color = viewMode === "baseline" ? PAL.baseline : PAL.candidate;
+
+    if (!primarySample) {
+      emptyBanner.style.display = "flex";
+      emptyBanner.textContent = primaryTraj.error_reason
+        ? ("Simulation ERROR: " + primaryTraj.error_reason)
+        : "No valid telemetry samples available.";
+      return;
+    }
+    emptyBanner.style.display = "none";
+
+    document.getElementById("v-time").textContent = primarySample.t.toFixed(2) + " s";
+    document.getElementById("v-speed").textContent = (primarySample.v !== null ? primarySample.v.toFixed(2) : "N/A") + " m/s";
+    document.getElementById("v-true-lat").textContent = (primarySample.trueLat !== null ? primarySample.trueLat.toFixed(3) : "N/A") + " m";
+    document.getElementById("v-obs-lat").textContent = primarySample.obsLat !== null ? (primarySample.obsLat.toFixed(3) + " m") : "DROPPED (null)";
+    document.getElementById("v-obs-lat").style.color = primarySample.obsLat === null ? PAL.review : PAL.text;
+    document.getElementById("v-steer").textContent = primarySample.steer.toFixed(3) + " rad";
+
+    const vSensor = document.getElementById("v-sensor");
+    vSensor.textContent = primarySample.valid ? "VALID" : "INVALID (0 rad fallback)";
+    vSensor.style.color = primarySample.valid ? PAL.pass : PAL.block;
+
+    const pillStatus = document.getElementById("pill-status");
+    const outcome = primaryTraj.oracle_outcome;
+    const statusTxt = primaryTraj.terminated_early ? "TERMINATED EARLY" : outcome;
+    pillStatus.textContent = primaryTraj.controller_name + " • " + statusTxt;
+    const statusColor = outcome === "PASS" ? PAL.pass : (outcome === "REVIEW_REQUIRED" ? PAL.review : PAL.block);
+    pillStatus.style.color = statusColor;
+    pillStatus.style.borderColor = statusColor;
+
+    const pillFault = document.getElementById("pill-fault");
+    if (primarySample.fault || !primarySample.valid) {
+      pillFault.style.display = "block";
+      if (!primarySample.valid) {
+        pillFault.textContent = "TELEMETRY: SENSOR DROPOUT";
+        pillFault.style.color = PAL.block;
+        pillFault.style.borderColor = PAL.block;
+      } else if (DATA.fault_meta.fault_types.includes("signal_delay")) {
+        const d = DATA.fault_meta.signal_delay_s;
+        pillFault.textContent = "TELEMETRY: SIGNAL DELAY" + (d ? (" (" + d.toFixed(2) + "s)") : "");
+        pillFault.style.color = PAL.review;
+        pillFault.style.borderColor = PAL.review;
+      } else {
+        pillFault.textContent = "TELEMETRY: SENSOR BIAS ACTIVE";
+        pillFault.style.color = PAL.review;
+        pillFault.style.borderColor = PAL.review;
+      }
+    } else {
+      pillFault.style.display = "none";
+    }
+  }
+
+  function updateCamera(sample) {
+    const px = sample ? sample.x : 0.0;
+    const pz = sample ? sample.z : 0.0;
+    const h = sample ? sample.h : 0.0;
+    const fwdX = Math.cos(h), fwdZ = -Math.sin(h);
+
+    if (camMode === "hood") {
+      const eyeX = px + fwdX * 1.9;
+      const eyeZ = pz + fwdZ * 1.9;
+      const lookX = px + fwdX * 28.0;
+      const lookZ = pz + fwdZ * 28.0;
+      camera.position.set(eyeX, 1.35, eyeZ);
+      camera.lookAt(lookX, 0.65, lookZ);
+    } else if (camMode === "overhead") {
+      const dist = 52.0 * zoomScale;
+      camera.position.set(px - Math.sin(orbitYawOffset) * 8.0, dist, pz + Math.cos(orbitYawOffset) * 8.0);
+      camera.lookAt(px + fwdX * 6.0, 0.0, pz + fwdZ * 6.0);
+    } else {
+      const yaw = h + orbitYawOffset;
+      const fx = Math.cos(yaw), fz = -Math.sin(yaw);
+      const dist = 14.5 * zoomScale;
+      const height = Math.max(2.0, (5.8 + orbitPitchOffset * 10.0) * zoomScale);
+      camera.position.set(px - fx * dist, height, pz - fz * dist);
+      camera.lookAt(px + fwdX * 6.5, 0.65, pz + fwdZ * 6.5);
+    }
+  }
+
+  // ---- Wire UI Controls ----------------------------------------------------
+  const scrubber = document.getElementById("scrubber");
+  const timeReadout = document.getElementById("time-readout");
+  const btnPlay = document.getElementById("btn-play");
+  const maxDur = Math.max(DATA.max_duration_s, 0.01);
+  scrubber.max = String(maxDur);
+
+  function syncScrubber() {
+    scrubber.value = String(simTime);
+    timeReadout.textContent = simTime.toFixed(2) + " / " + DATA.max_duration_s.toFixed(2) + " s";
+  }
+
+  btnPlay.addEventListener("click", () => {
+    if (simTime >= DATA.max_duration_s - 1e-6 && !playing) simTime = 0.0;
+    playing = !playing;
+    btnPlay.textContent = playing ? "Pause" : "Play";
+  });
+
+  document.getElementById("btn-replay").addEventListener("click", () => {
+    simTime = 0.0;
+    playing = true;
+    btnPlay.textContent = "Pause";
+    syncScrubber();
+  });
+
+  scrubber.addEventListener("input", () => {
+    simTime = parseFloat(scrubber.value) || 0.0;
+    playing = false;
+    btnPlay.textContent = "Play";
+    syncScrubber();
+  });
+
+  document.querySelectorAll("#speed-group .ctrl-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      playbackSpeed = parseFloat(btn.dataset.speed) || 1.0;
+      document.querySelectorAll("#speed-group .ctrl-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  document.querySelectorAll("#cam-group .ctrl-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      camMode = btn.dataset.cam;
+      orbitYawOffset = 0.0;
+      orbitPitchOffset = 0.0;
+      zoomScale = 1.0;
+      document.querySelectorAll("#cam-group .ctrl-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+    });
+  });
+
+  function setModeButtons(mode) {
+    viewMode = mode;
+    document.querySelectorAll("#mode-group .ctrl-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.mode === mode);
+    });
+  }
+  setModeButtons(viewMode);
+  document.querySelectorAll("#mode-group .ctrl-btn").forEach(btn => {
+    btn.addEventListener("click", () => setModeButtons(btn.dataset.mode));
+  });
+
+  function handleResize() {
+    const w = Math.max(300, wrap.clientWidth);
+    const h = Math.max(300, wrap.clientHeight);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  }
+  window.addEventListener("resize", handleResize);
+  handleResize();
+
+  // ---- Main Render Loop ----------------------------------------------------
+  function animate(nowMs) {
+    requestAnimationFrame(animate);
+    const dtReal = Math.min(0.1, (nowMs - lastFrameMs) / 1000.0);
+    lastFrameMs = nowMs;
+
+    if (playing && DATA.max_duration_s > 0) {
+      simTime += dtReal * playbackSpeed;
+      if (simTime >= DATA.max_duration_s) {
+        simTime = DATA.max_duration_s;
+        playing = false;
+        btnPlay.textContent = "Play";
+      }
+      syncScrubber();
+    }
+
+    const candS = sampleAtTime(DATA.candidate, simTime);
+    const baseS = sampleAtTime(DATA.baseline, simTime);
+    updateVisibilityAndHud(candS, baseS);
+    const focusSample = viewMode === "baseline" ? baseS : candS;
+    updateCamera(focusSample);
+    renderer.render(scene, camera);
+  }
+  syncScrubber();
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

@@ -1,158 +1,308 @@
 # TrustDrive – Project Status
 
-## Current phase
+## 1. Current Project State
 
-- **Phase 1 – Project foundation: COMPLETE** (verified locally on Windows; checkpoint `b2ad16e`).
-- **Phase 1 cleanup: COMPLETE** – integration test, `ARCHITECTURE.md`, and `CHANGELOG.md`.
-- **Phase 2 – 2D driving simulator: COMPLETE** (commit `685ab89`).
-- **Phase 3 – Baseline LKA controller: COMPLETE** (commit `7d5841e`).
-- **Phase 4 – Candidate LKA controller: COMPLETE** (commit `423c7f5`).
-- **Phase 5 – Scenario Generator: COMPLETE** (commit `60437d6`).
-- **Phase 6 – Fault Injection: COMPLETE** (commit `1f91a0d`).
-- **Phase 7 – Risk Engine: COMPLETE** (commit `23362f4`).
-- **Phase 8 – Safety Oracle: COMPLETE** (commit `147af68`).
-- **Phase 9 – Baseline vs Candidate Comparison: COMPLETE** (commits `b8b7de5`, `28f5672`).
-- **Phase 10 – Release gates & suite-level release recommendation: IMPLEMENTED AND LOCALLY VERIFIED** (`release/`, `tests/test_release_gates.py`, and docs are currently local and uncommitted above `28f5672` on branch `phase-2-simulation`).
-- **Phase 11 – Streamlit dashboard integration: PENDING.**
-- **Phase 12 – Final validation, documentation & demo polish: PENDING.**
+- **Project:** TrustDrive – Software-Defined Vehicle SIL Validation Prototype
+- **Active branch:** `phase-2-simulation`
+- **Latest committed phase:** Phase 10
+- **Latest commit:** `5e86a0f` – Phase 10: Implement batch release gates
+- **Phase 10:** COMPLETE, committed and pushed.
+- **Phase 11:** IMPLEMENTED AND LOCALLY VERIFIED; awaiting commit and push.
+- **Phase 12:** NEXT – Final validation, calibration, documentation and demo polish.
 
-## Completed work
+### Latest verification
 
-### Phase 1
-Package structure, `SimulationConfig`, data models, logger, minimal Streamlit page, tests, and README.
+- Full test suite: **441 passed in 38.40 seconds**.
+- Python compilation: successful.
+- `git diff --check`: no whitespace errors.
+- Streamlit headless startup: health endpoint returned HTTP 200; application returned HTTP 200.
+- Dashboard visually reviewed by the developer and accepted.
 
-### Phase 2
-- `simulator/road.py` – straight and constant-curvature roads, centreline, two boundaries, lateral/heading errors.
-- `simulator/vehicle_model.py` – kinematic bicycle model, rear axle, explicit Euler integration, steering clamp (±0.5 rad).
-- `simulator/sensor.py` – noise-free `LaneSensor` returning `Observation`; invalid and non-finite inputs are rejected.
-- `simulator/telemetry.py` – `TELEMETRY_COLUMNS`, recorder, CSV saving to `data/results/`.
-- `simulator/engine.py` – `SimulationEngine`, `run_simulation`, early termination, deterministic runs.
-- `controller/base.py` – controller interface; no LKA controller implemented yet.
-- `simulator/rendering.py`, `simulator/manual_drive.py` – redesigned Pygame viewer with keyboard steering and clickable headlight toggle.
-- `utils/config.py` – steering limit, off-road margin, and finite-number validation.
-- Tests for road, vehicle model, sensor, telemetry, engine, configuration, and Phase 1/Phase 2 integration.
+Phase 11 changes are currently local and uncommitted. Nothing has been staged, committed or pushed for Phase 11.
 
-### Phase 3
-- `controller/baseline_lka.py` – `BaselineLKAConfig` (frozen dataclass) and `BaselineLKAController(Controller)` implementing a two-term proportional feedback controller using lateral and heading errors:
-  `steering = clamp(-(k_lat * lateral_error + k_heading * wrap_angle(heading_error)), -max_steering_angle_rad, +max_steering_angle_rad)`
-  with default tuned gains `k_lat = 0.15` rad/m, `k_heading = 1.2` rad/rad, and `max_steering_angle_rad = 0.5` rad. `speed_mps` is validated (negative and non-finite values are rejected) but is not used in the steering calculation (speed-independent feedback baseline).
-- `controller/__init__.py` – exports `Controller`, `BaselineLKAConfig`, and `BaselineLKAController`.
-- `controller/run_baseline.py` – headless CLI runner (`python -m controller.run_baseline`) using `SimulationEngine` / `run_simulation` without Pygame.
-- `tests/test_baseline_lka.py` – 40 unit, closed-loop straight/curved simulation, determinism, architecture-independence, and CLI tests.
+---
 
-### Phase 4
-- `utils/data_models.py` – added `curvature: float = 0.0` to `Observation` (backward compatible default).
-- `simulator/sensor.py` – `LaneSensor.observe()` now populates `Observation.curvature` from `road.curvature_1pm`.
-- `controller/_common.py` – shared `wrap_angle` and `require_finite_number` helpers reused by baseline and candidate controllers without altering baseline behavior.
-- `controller/candidate_lka.py` – `CandidateLKAConfig` (frozen dataclass) and `CandidateLKAController(Controller)` implementing a curvature-aware feedback controller combining kinematic curvature feedforward with lateral and heading error feedback:
-  `delta_ff = atan(wheelbase_m * curvature)`,
-  `delta_fb = -(k_lat * lateral_error + k_heading * wrap_angle(heading_error))`,
-  `steering = clamp(delta_ff + delta_fb, -max_steering_angle_rad, +max_steering_angle_rad)`
-  with defaults `k_lat = 0.20` rad/m, `k_heading = 1.4` rad/rad, `wheelbase_m = 2.7` m, `max_steering_angle_rad = 0.5` rad, and `name = "candidate_lka"`.
-- `controller/__init__.py` – exports `CandidateLKAConfig` and `CandidateLKAController` alongside Phase 3 symbols.
-- `controller/run_candidate.py` – headless CLI runner (`python -m controller.run_candidate`) supporting straight/curved roads, configurable errors/gains/wheelbase/duration, and `--save-csv`.
-- `tests/test_candidate_lka.py` – 51 unit, closed-loop straight/curved tracking, feedforward/feedback sign, saturation, angle-wrapping, reset, determinism, fair-comparison compatibility, architecture-independence, and CLI tests.
+## 2. Phase-wise Status
 
-### Phase 5
-- `scenarios/presets.py` – `PresetDefinition`, six approved presets (`S1`–`S6`), `get_presets()`, `get_preset()`, and `get_preset_name()`, returning independent `ScenarioConfig` instances.
-- `scenarios/generator.py` – approved parameter ranges/levels, `derive_road_type()`, `validate_scenario()`, `validate_random_params()`, streaming/materialized 540-combination parameter grid (`iter_grid_scenarios()`, `generate_grid_scenarios()`), seeded random generator (`generate_random_scenarios()` using dedicated `random.Random(seed)`), and CLI (`python -m scenarios.generator`).
-- `scenarios/serialization.py` – versioned JSON serialization (`SCHEMA_VERSION = 1`, `ScenarioBundle`, `save_scenarios()`, `load_scenario_bundle()`, `load_scenarios()`, `default_scenarios_dir()`, `default_scenario_path()`) with strict validation, metadata/seed preservation, and overwrite protection (`overwrite=False` default).
-- `scenarios/__init__.py` – public package exports for presets, generation, validation, and JSON serialization.
-- `tests/test_scenarios.py` – unit, grid, seeded-random reproducibility, validation, JSON serialization/error-handling, CLI, independence, and baseline/candidate controller integration tests.
+| Phase | Objective | Status |
+|---|---|---|
+| 1 | Project foundation and architecture | COMPLETE |
+| 2 | 2D driving simulator | COMPLETE |
+| 3 | Baseline LKA controller | COMPLETE |
+| 4 | Candidate LKA controller | COMPLETE |
+| 5 | Scenario generation | COMPLETE |
+| 6 | Fault injection | COMPLETE |
+| 7 | Risk engine | COMPLETE |
+| 8 | Safety Oracle | COMPLETE |
+| 9 | Baseline vs Candidate comparison | COMPLETE |
+| 10 | Release gates and suite recommendation | COMPLETE – committed and pushed |
+| 11 | Streamlit dashboard integration | COMPLETE LOCALLY – awaiting commit |
+| 12 | Final validation, calibration, documentation and demo | NEXT |
 
-### Phase 6
-- `faults/config.py` – centralized `FaultDefaults` (`DEFAULT_FAULT_CONFIG`) with SI units and documented reasoning (`start_time_s=2.0`, `duration_s=2.0`, `lateral_bias_m=0.35`, `heading_bias_rad=0.03`, `curvature_bias_1pm=0.0025`, `missing_data_fill_mode="nan"`, `missing_data_dropout_probability=1.0`, `signal_delay_s=0.10`, `random_seed=42`) plus numeric/string validation helpers.
-- `faults/models.py` – `FaultType`, `FaultActivation` (time, step, lateral/heading error, distance, curvature triggers with finite-duration latching), `SensorBiasFault`, `MissingDataFault`, `SignalDelayFault`, `FaultInjectionConfig` (master and per-scenario enable/disable via `scenario_ids` / `disabled_scenario_ids`), and dict/JSON serialization helpers.
-- `faults/injector.py` – `FaultInjector`, `FaultEvent`, and `FaultStepReport` implementing deterministic step-cached fault lifecycle tracking and multi-fault composition (`Signal Delay -> Sensor Bias -> Missing Data`).
-- `faults/sensor.py` – `FaultyLaneSensor` standalone wrapper around any `LaneSensor`-compatible `.observe(state)` sensor.
-- `faults/__init__.py` – public package exports for fault configuration, models, injector, and sensor wrapper.
-- `simulator/telemetry.py` – added `FAULT_TELEMETRY_COLUMNS` and `ALL_TELEMETRY_COLUMNS` while preserving `TELEMETRY_COLUMNS` (9 columns) when fault injection is omitted; updated `TelemetryRecorder` and `save_telemetry_csv()`.
-- `simulator/engine.py`, `simulator/__init__.py` – added optional `faults` parameter to `SimulationEngine` and `run_simulation`, keeping physical off-road termination strictly on ground-truth road errors while logging fault activation, deactivation, and observation effects.
-- `tests/test_faults.py` – 31 unit and closed-loop tests covering all three fault types, activation/deactivation, durations, invalid configurations, determinism, multiple faults, disabled/per-scenario controls, both LKA controllers, physics separation, and telemetry/CSV persistence.
+---
 
-### Phase 7
-- `analysis/risk_config.py` – master risk weights (`0.40 * S + 0.25 * L + 0.15 * E + 0.20 * P`), `REQUIRED_TELEMETRY_COLUMNS`, and configurable `RiskEngineConfig` / `DEFAULT_RISK_CONFIG` with documented illustrative prototype thresholds.
-- `analysis/risk_models.py` – `FactorName`, `FactorBreakdown`, `TelemetrySummary`, `RiskAssessment`, `RiskValidationError`, and `InsufficientDataError` with JSON-ready `.to_dict()` serialization.
-- `analysis/risk_engine.py` – deterministic, explainable `RiskEngine` (`evaluate()`, `evaluate_batch()`) and `evaluate_risk()` normalizing Severity, Likelihood, Exposure, and Propagation into `[0.0, 1.0]`, using `true_*` ground-truth columns when fault telemetry is present, and rejecting `ERROR`/missing/corrupted inputs safely.
-- `analysis/__init__.py` – public package exports for the Risk Engine.
-- `tests/test_risk_engine.py` – unit and integration tests covering formula weights, normalization, config validation, serialization, invalid/missing/insufficient data handling, fault-injection scoring, CSV round-trips, and package independence.
+## 3. Completed Phase Details
 
-### Phase 8
-- `validation/oracle_config.py` – `SafetyOracleConfig` and `DEFAULT_ORACLE_CONFIG` defining configurable illustrative prototype thresholds for `R`, `S`, `L`, `P`, lane-departure fraction, early termination, and data completeness.
-- `validation/oracle_models.py` – `SafetyOutcome` (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`), `RuleEvaluation`, `SafetyDecision` (with strict invariants and `.to_dict()` JSON serialization), `OracleValidationError`, and `InsufficientAssessmentError`.
-- `validation/safety_oracle.py` – deterministic, explainable `SafetyOracle` (`evaluate()`, `evaluate_batch()`, `evaluate_run()`, `evaluate_runs_batch()`) plus `evaluate_safety()` and `evaluate_run_safety()`, supporting explicit `PASS` when no rules fire, `REVIEW_REQUIRED` for elevated factors or unmeasured curvature, `BLOCK_RELEASE` for hard violations, and `fail_closed=True/False` bridging over Phase 7 errors.
-- `validation/__init__.py` – public package exports for the Safety Oracle.
-- `tests/test_safety_oracle.py` – 25 unit and integration tests covering config validation, explicit `PASS` and decision invariants, half-open boundaries, factor overrides, invalid/missing data, `fail_closed` behavior, deterministic batch order, all 12 clean `S1`–`S6` runs, faulted runs, CSV round-trips, and package isolation.
+### Phase 1 – Project Foundation
 
-### Phase 9
-- `comparison/config.py`, `comparison/models.py`, `comparison/metrics.py`, `comparison/comparator.py` – pure deterministic comparison engine, `ComparisonConfig`, `ExecutionConditions` (SHA-256 `condition_fingerprint`), `RunMetrics` (SI physical-truth, ZOH metrics, `fault_activated`, `first_fault_activation_time_s`), recursive finite-float validation (`_clean_json_value`), `MetricDelta`, `RiskAndOracleComparison`, `ScenarioComparison`, `BatchComparisonSummary`, and `UnfairComparisonError`.
-- `comparison/runner.py`, `comparison/run_comparison.py`, `comparison/__init__.py` – paired scenario execution runner (`ComparisonRunner`, `compare_scenario`, `compare_scenarios`, `save_comparison_json` under `data/comparisons/`), lazy PEP 562 exports preserving pure-module isolation, and headless CLI (`python -m comparison.run_comparison`).
-- `tests/test_comparison.py` – 19 unit, fairness, `ERROR`/corrupted-timestamp fail-closed, stochastic-fault determinism, state-triggered fault activation, `S1`–`S6` / fault trade-offs, `both_blocked`, ZOH math, boundary precedence, nested non-finite rejection, Phase 5 JSON bundle, `BatchComparisonSummary` JSON serialization, package isolation, and CLI tests.
+- Established project structure, configuration, data models and logging.
+- Added initial application and tests.
+- Established the software-only SIL architecture.
 
-### Phase 10
-- `release/config.py` – `RELEASE_SCHEMA_VERSION = 1`, frozen validated `ReleaseGateConfig`, `DEFAULT_RELEASE_CONFIG`, `default_releases_dir()`, and `default_release_path()`.
-- `release/models.py` – immutable `ReleaseOutcome` (`PASS < REVIEW_REQUIRED < BLOCK_RELEASE`), `GateRuleResult`, `RegressionFinding`, `CoverageSummary`, `ScenarioGateReport`, `ReleaseDecision` (`MappingProxyType` `outcome_counts`, strict invariant/precedence verification), and `ReleaseValidationError`.
-- `release/evaluator.py` – deterministic, explainable `ReleaseGateEvaluator` and `evaluate_release_gates()` consuming Phase 9 `ScenarioComparison` / `BatchComparisonSummary` results, enforcing absolute candidate safety (including Phase 8 `SafetyOracle` re-verification), baseline-relative multi-domain regression checks without masking, unique-scenario coverage/evidence sufficiency gates, and strict batch outcome precedence.
-- `release/serialization.py`, `release/__init__.py` – strict JSON serialization (`release_decision_to_json()` with `allow_nan=False`, `save_release_json()` under `data/releases/` with `overwrite=False`) and clean headless package exports.
-- `tests/test_release_gates.py` – 10 comprehensive tests covering config/model invariants, empty batches, comparative-winner vs. absolute-safety blocking, `ERROR`/early termination, precedence and optional scenarios, per-domain regression masking prevention, coverage gates, real Phase 9 `S1`–`S6`/fault integration + determinism + JSON persistence, and subprocess import isolation.
+### Phase 2 – Driving Simulator
 
-## Current working features
+- `simulator/road.py` – straight and constant-curvature roads.
+- `simulator/vehicle_model.py` – kinematic bicycle model.
+- `simulator/sensor.py` – lane observation generation.
+- `simulator/telemetry.py` – telemetry recording and CSV export.
+- `simulator/engine.py` – deterministic simulation engine.
+- `simulator/rendering.py` and `simulator/manual_drive.py` – Pygame visualization and manual driving.
 
-- Evaluate suite-level controller release readiness (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`) over Phase 9 comparison batches via `release.ReleaseGateEvaluator` / `release.evaluate_release_gates`, combining independent Phase 8 Safety Oracle checks, baseline-relative regression gates, and scenario coverage rules with JSON export under `data/releases/`.
+### Phase 3 – Baseline LKA
 
-- Compare `BaselineLKAController` and `CandidateLKAController` fairly and deterministically under identical Phase 5 scenarios, simulation settings, and Phase 6 fault configurations via `comparison.ComparisonRunner` / `comparison.compare_scenario` / `python -m comparison.run_comparison`.
+- Implemented `BaselineLKAController`.
+- Uses lateral and heading error feedback.
+- Added configurable gains, steering limits and a headless runner.
+- Commit: `7d5841e`.
 
-- Produce deterministic, explainable safety decisions (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`) from Phase 7 `RiskAssessment` results or simulation runs via `validation.SafetyOracle` / `validation.evaluate_safety` / `validation.evaluate_run_safety`.
+### Phase 4 – Candidate LKA
 
-- Evaluate deterministic, explainable risk scores (`R = 100 * (0.40S + 0.25L + 0.15E + 0.20P)`) with normalized `S`, `L`, `E`, `P` factor breakdowns from simulation telemetry and optional `ScenarioConfig` via `analysis.RiskEngine` / `analysis.evaluate_risk`.
+- Implemented `CandidateLKAController`.
+- Uses curvature feedforward and lateral/heading feedback.
+- Added shared controller helpers and a headless runner.
+- Commit: `423c7f5`.
 
-- Inject repeatable **Sensor Bias**, **Missing Data**, and **Signal Delay** faults (individually or composed) into closed-loop simulations with `BaselineLKAController` and `CandidateLKAController`, with per-scenario enable/disable and fault activation/deactivation telemetry.
-- Generate driving scenarios via presets (`S1`–`S6`), the 540-combination parameter grid, or seeded random sampling (`python -m scenarios.generator`), save/load them as validated JSON under `data/scenarios/`, and reuse saved scenarios across both controllers.
-- Run scenarios using any controller implementing the `Controller` interface, without requiring Pygame.
-- Run autonomous closed-loop lane-keeping simulations with `BaselineLKAController` (`python -m controller.run_baseline`) and `CandidateLKAController` (`python -m controller.run_candidate`) on straight and constant-curvature roads.
-- Access simulation telemetry as a Pandas DataFrame.
-- Save simulation results as CSV.
-- Drive manually in the Pygame viewer.
-- View vehicle state, speed, steering, and lane errors.
+### Phase 5 – Scenario Generator
 
-The Streamlit dashboard (`app.py`) still displays only the Phase 1 page.
+- Implemented six approved scenarios, S1–S6.
+- Added parameter-grid generation with 540 combinations.
+- Added seeded random scenario generation.
+- Added validated JSON serialization and loading.
+- Commit: `60437d6`.
 
-## Verification
+### Phase 6 – Fault Injection
 
-Verified on the development Windows machine (see `PHASE_10_PROGRESS.md` and `PHASE_9_PROGRESS.md` for details):
+- Implemented:
+  - Sensor Bias
+  - Missing Data
+  - Signal Delay
+- Added deterministic fault activation and deactivation.
+- Integrated faults with simulation and telemetry.
+- Commit: `1f91a0d`.
 
-- Full `pytest` suite (`395 passed`, including `10 passed` in `tests/test_release_gates.py`), `compileall`, and `git diff --check` executed after Phase 10 implementation and review fixes (Phase 10 changes are local and uncommitted above `28f5672` on `phase-2-simulation`).
+### Phase 7 – Risk Engine
 
-## Known issues / limitations
+- Implemented the deterministic and explainable risk engine.
+- Risk formula:
 
-- Constant speed; no tyre slip, vehicle-body dimensions, or actuator delay.
-- Supports straight and constant-curvature roads only.
-- Off-road termination is a simplified rear-axle check:
-  `abs(lateral_error) > lane_width/2 + offroad_margin_m`.
-- Arc length from `Road.project` wraps after half a lap on curved roads (drawing only).
-- `road_type` is only checked as non-empty; `from_dict` still hard-codes its required keys.
-- Pygame wheels may be unavailable for the newest Python versions; use Python 3.10–3.12.
-- Baseline LKA is a speed-independent two-term proportional feedback controller using lateral and heading errors without curvature feedforward or integral action:
-  - Curved roads retain a small steady-state lateral offset proportional to curvature (e.g. ~0.196 m at curvature `0.01` 1/m).
-  - `speed_mps` is validated (negative and non-finite values are rejected) but not used in the steering calculation.
-  - When `observation.sensor_valid=False`, the controller applies a neutral steering fallback (`0.0` rad), which does not guarantee vehicle safety.
+  `R = 100 × (0.40S + 0.25L + 0.15E + 0.20P)`
 
-- Candidate LKA is a speed-independent curvature feedforward + proportional feedback controller:
-  - `speed_mps` is validated (negative and non-finite values are rejected) but not used in the steering calculation.
-  - When `observation.sensor_valid=False`, the controller applies a neutral steering fallback (`0.0` rad), which does not guarantee vehicle safety.
-  - Discrete explicit Euler integration in the simulator causes a small residual steady-state lateral offset on curves (e.g. `-0.0140` m at curvature `0.01` 1/m, `speed=20` m/s, `dt=0.02` s) compared to `-0.1956` m for the baseline controller.
-  - Feedforward relies on `observation.curvature` matching the road curvature and configured `wheelbase_m` matching the vehicle model.
+- Factors:
+  - S – Severity
+  - L – Likelihood
+  - E – Exposure
+  - P – Propagation
+- Added normalized factor breakdowns and batch evaluation.
+- Commit: `23362f4`.
 
-- Prototype status: TrustDrive is a simplified 2D SIL proof of concept with illustrative thresholds and comparison tolerances; it is **not** certified and **not** production-ready.
-- Phase 9 serialization & CLI scope: `comparison/` supports JSON serialization (`.to_dict()` / `save_comparison_json()`) but has no typed deserialization (`from_dict()` / `load_comparison_json()`) yet; `ControllerComparator.summarize_batch()` allows duplicate `scenario_id` entries if passed manually; `comparison/run_comparison.py` has no `--faults` flag and ignores `--scenario-id` with `--preset` or `--all-presets`.
+### Phase 8 – Safety Oracle
 
-- Phase 10 scope: `release/` thresholds (`ReleaseGateConfig`) are illustrative prototype settings requiring Phase 12 empirical calibration; provides JSON serialization (`release_decision_to_json`, `save_release_json`) without typed deserialization (`from_dict`) or a standalone CLI module.
+- Implemented deterministic safety decisions:
+  - PASS
+  - REVIEW_REQUIRED
+  - BLOCK_RELEASE
+- Added configurable thresholds, rule evaluations and fail-closed behavior.
+- Integrated with Phase 7 risk assessments.
+- Commit: `147af68`.
 
-## Pending features
+### Phase 9 – Baseline vs Candidate Comparison
 
-- **Phase 11:** Streamlit dashboard integration (`app.py`, `PENDING`).
-- **Phase 12:** Final end-to-end validation, calibration, documentation, and demo polish (`PENDING`).
+- Implemented the comparison package.
+- Compares both controllers under equivalent scenario and fault conditions.
+- Added fairness checks, telemetry metrics, risk and Oracle comparisons.
+- Added batch summaries and JSON serialization.
+- Full suite at completion: 383 passed.
+- Commits:
+  - `b8b7de5` – Phase 9 implementation.
+  - `28f5672` – Phase 9 reliability improvements.
 
-## Next phase
+### Phase 10 – Release Gates
 
-Review and commit the local Phase 10 release gate implementation on `phase-2-simulation` (keeping `simulator/rendering.py.backup` untouched), then proceed to **Phase 11** (Streamlit dashboard integration) and **Phase 12** (final integration, calibration, and demo polish).
+- Implemented batch-level release evaluation using Phase 9 comparison results.
+- Re-verifies candidate safety through the Phase 8 Safety Oracle.
+- Evaluates absolute safety, baseline-relative regressions and scenario coverage.
+- Supports:
+  - PASS
+  - REVIEW_REQUIRED
+  - BLOCK_RELEASE
+- Added strict JSON serialization and release decision reporting.
+- S1–S6 clean suite verified with an overall PASS.
+- Full suite at completion: 395 passed.
+- Commit: `5e86a0f` – Phase 10: Implement batch release gates.
+- Phase 10 is committed and pushed.
+
+### Phase 11 – Streamlit Dashboard
+
+**Status: Tasks 1–6 COMPLETE and locally verified. Awaiting commit and push.**
+
+Implemented a dashboard that exposes the existing TrustDrive simulation and validation pipeline through two main views.
+
+#### A. Scenario Lab & 3D Replay
+
+- Interactive 3D road and vehicle visualization.
+- Actual simulation telemetry drives vehicle movement.
+- Offline Three.js integration, locally vendored version 0.147.0 / r147.
+- Playback controls:
+  - Play and pause
+  - Replay
+  - Timeline scrubbing
+  - Playback speed
+  - Chase, Overhead and Hood camera modes
+- Candidate and Baseline controller display options.
+- Fault indicators and early-termination markers.
+- Full-width analytical charts for lateral error, steering, heading and risk breakdown.
+- Dynamic Simulation Explanation separating expected design behavior from observed results.
+- Scenario and Fault Guide covering S1–S6 and four fault profiles.
+- Mathematical Model section with rendered equations.
+
+#### B. Suite Release Gate
+
+- Displays the actual Phase 10 release decision.
+- Shows overall release outcome and primary reasons.
+- Shows scenario coverage and flagged scenarios.
+- Provides expandable rule and regression details.
+
+#### Sidebar Controls
+
+- Scenario selection: S1–S6.
+- Controller display: Candidate, Baseline or Compare.
+- Fault profile:
+  - None
+  - Sensor Bias
+  - Missing Data
+  - Signal Delay
+- Run Simulation.
+- Two-view workspace switcher.
+
+#### Dashboard Architecture
+
+- `dashboard/theme.py` – dashboard theme.
+- `dashboard/service.py` – simulation and validation integration.
+- `dashboard/scene_3d.py` – 3D viewport generation.
+- `dashboard/charts.py` – analytical chart data and visualizations.
+- `dashboard/guide.py` – scenario/fault guidance and simulation explanations.
+- `dashboard/views.py` – dashboard views.
+- `dashboard/assets/` – locally hosted Three.js and viewport assets.
+- `app.py` – Streamlit application entry point.
+- `.streamlit/config.toml` – Streamlit configuration.
+
+#### Phase 11 Tests
+
+| Test file | Tests |
+|---|---:|
+| `test_dashboard_service.py` | 11 |
+| `test_scene_3d.py` | 6 |
+| `test_dashboard_charts.py` | 7 |
+| `test_app.py` | 8 |
+| `test_dashboard_guide.py` | 14 |
+| **Total Phase 11 tests** | **46** |
+
+**Latest complete verification:**
+- Full test suite: 441 passed in 38.40 seconds.
+- Compilation successful.
+- `git diff --check` clean.
+- Streamlit headless startup verified.
+- Dashboard visually reviewed and accepted.
+
+No Phase 1–10 source packages were intentionally modified during Phase 11.
+
+---
+
+## 4. Current Working Features
+
+TrustDrive currently supports:
+
+1. Deterministic vehicle simulation on straight and constant-curvature roads.
+2. Autonomous lane keeping using Baseline and Candidate LKA controllers.
+3. Six predefined driving scenarios and 540 parameter-grid combinations.
+4. Seeded random scenario generation.
+5. Sensor Bias, Missing Data and Signal Delay fault injection.
+6. Explainable risk scoring using S, L, E and P.
+7. Safety decisions through the Safety Oracle.
+8. Fair Baseline vs Candidate comparisons.
+9. Batch-level release gate evaluation.
+10. JSON serialization for scenarios, comparisons and release decisions.
+11. Interactive Streamlit dashboard.
+12. Telemetry-driven 3D simulation replay.
+13. Analytical charts and dynamic simulation explanations.
+14. Suite-level release recommendation visualization.
+
+---
+
+## 5. Known Limitations
+
+- TrustDrive uses a simplified kinematic bicycle model.
+- Constant speed is used; tyre slip, vehicle-body dimensions and actuator dynamics are not modeled.
+- Only straight and constant-curvature roads are supported.
+- Off-road termination uses a simplified rear-axle check.
+- Baseline and Candidate controllers have simplified control laws.
+- Sensor-invalid fallback behavior is not a safety guarantee.
+- Risk and release thresholds are illustrative prototype settings.
+- Phase 9 comparison serialization does not yet provide typed deserialization.
+- Phase 10 release serialization does not yet provide typed deserialization or a standalone CLI.
+- Three.js dashboard visualization is a prototype, not a validated automotive visualization system.
+
+**Important:** TrustDrive is a software-only SIL proof of concept. It is not certified, safety-certified or production-ready automotive software. Its results must not be represented as evidence of compliance with automotive safety standards.
+
+---
+
+## 6. Phase 12 – Next Work
+
+Phase 12 will focus on final validation and presentation rather than redesigning completed phases.
+
+Expected activities:
+
+1. Run end-to-end validation across S1–S6.
+2. Test clean and fault-injected scenarios.
+3. Verify Baseline vs Candidate comparison behavior.
+4. Verify Phase 10 release decisions under different fault conditions.
+5. Review risk and release thresholds using empirical results.
+6. Document threshold limitations and calibration decisions.
+7. Update README, architecture and project documentation.
+8. Prepare a reliable demonstration workflow.
+9. Capture dashboard screenshots and prepare demo scenarios.
+10. Perform final regression testing.
+
+Threshold changes must be evidence-based. Do not silently change the Phase 7 risk formula, Phase 8 Oracle behavior, Phase 9 comparison logic or Phase 10 release gates.
+
+---
+
+## 7. Git and Development Rules
+
+- Continue development on `phase-2-simulation`.
+- Do not develop directly on `main`.
+- Phase 10 is already committed and pushed.
+- Phase 11 must be reviewed before staging and committing.
+- Do not stage or commit `simulator/rendering.py.backup`.
+- Do not modify protected Phase 1–10 source packages without explicit approval.
+- Never claim a phase is complete without successful verification.
+- Keep the project software-only; hardware integration is future scope.
+
+### Current Phase 11 Git State
+
+Expected local changes include:
+
+- Modified: `app.py`
+- New: `.streamlit/`
+- New: `PHASE_11_HANDOVER.md`
+- New: `dashboard/`
+- New: Phase 11 dashboard tests
+- Existing untracked backup: `simulator/rendering.py.backup` – must remain untouched and excluded.
+
+Nothing from Phase 11 is staged, committed or pushed yet.
+
+---
+
+## 8. Next Milestone
+
+**Finalize Phase 11 documentation, review the working tree, commit and push Phase 11, then begin Phase 12.**
