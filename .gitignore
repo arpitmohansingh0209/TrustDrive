@@ -9,6 +9,8 @@ data/results/*
 !data/results/.gitkeep
 data/comparisons/*
 !data/comparisons/.gitkeep
+data/releases/*
+!data/releases/.gitkeep
 .env
 .env.*
 !.env.example

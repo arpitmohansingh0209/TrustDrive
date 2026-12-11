@@ -1,6 +1,31 @@
 # Changelog
 
-Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, and Phase 9 are kept in separate sections.
+Phase 1 cleanup, Phase 2, Phase 3, Phase 4, Phase 5, Phase 6, Phase 7, Phase 8, Phase 9, and Phase 10 are kept in separate sections.
+
+## Phase 10 – Release Gates
+
+### New files
+- `release/config.py`: `RELEASE_SCHEMA_VERSION = 1`, frozen validated `ReleaseGateConfig` (coverage, regression review/block thresholds, `prototype_assumptions()`), `DEFAULT_RELEASE_CONFIG`, `default_releases_dir()`, and `default_release_path()`.
+- `release/models.py`: immutable, JSON-serializable release models (`ReleaseOutcome`, `GateRuleResult`, `RegressionFinding`, `CoverageSummary`, `ScenarioGateReport`, `ReleaseDecision` with `MappingProxyType` `outcome_counts`) and `ReleaseValidationError`.
+- `release/evaluator.py`: `ReleaseGateEvaluator` and `evaluate_release_gates()` implementing Category A (absolute candidate safety + Phase 8 `SafetyOracle` re-verification), Category B (baseline-relative regression gates across risk, `S`/`L`/`P`, comparable `E`, lateral/heading tracking, margins, departure, steering, completion, post-fault error, and state-triggered fault activation asymmetry), and Category C (empty batch, duplicates, missing mandatory/optional scenarios, minimum valid scenarios, and coverage ratios).
+- `release/serialization.py`: `release_decision_to_json()` (`allow_nan=False`) and `save_release_json()` under `data/releases/` with `overwrite=False` default.
+- `release/__init__.py`: clean public exports.
+- `tests/test_release_gates.py`: 10 unit, integration, regression-masking, coverage, determinism, JSON serialization, and package isolation tests.
+- `data/releases/.gitkeep` and `PHASE_10_PROGRESS.md`.
+
+### Modified files
+- `tests/test_health.py`: added `"release"` to `PACKAGES` and `"data/releases"` to `REQUIRED_PATHS`.
+- `.gitignore`: ignore generated release JSON files under `data/releases/` while keeping `.gitkeep`.
+- `ARCHITECTURE.md`, `PROJECT_STATUS.md`, `README.md`, `CHANGELOG.md`, `PHASE_COMMANDS.md`, `HANDOVER.md`.
+
+### Deleted files
+None.
+
+### Important technical changes
+- Separates absolute candidate safety from baseline comparison wins so a candidate receiving `BLOCK_RELEASE` or `TERMINATED_EARLY`/`ERROR` cannot pass even when outperforming baseline.
+- Enforces non-masking regression checks across all individual safety/tracking/control/fault domains (including `min_lane_margin_m` / `min_offroad_margin_m` drops and Candidate-only fault activation) even when total risk `R` improves.
+- Preserves strict outcome precedence `PASS < REVIEW_REQUIRED < BLOCK_RELEASE`, maintains every `ScenarioGateReport` in `ReleaseDecision.scenario_reports`, and prevents duplicate scenarios from inflating coverage ratios.
+- Verified with `.\.venv\Scripts\python.exe -m pytest -q`: **395 passed** (`10 passed` in `tests/test_release_gates.py`), `compileall` exited 0, and `git diff --check` clean (local and uncommitted above `28f5672` on `phase-2-simulation`).
 
 ## Phase 9 – Baseline vs Candidate Comparison
 

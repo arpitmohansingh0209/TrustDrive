@@ -9,7 +9,7 @@ detect unsafe behaviour → compare software versions → generate a release rec
 > This is a simplified 2D simulation with synthetic scenarios. It is **not** a production
 > automotive validation platform. All thresholds in the project are illustrative.
 
-**Current status:** Phases 1–8 complete; Phase 9 (Baseline vs Candidate Comparison) implemented and verified locally on Windows. See `PROJECT_STATUS.md`.
+**Current status:** Phases 1–9 complete; Phase 10 (Release Gates) implemented and verified locally on Windows. See `PROJECT_STATUS.md`.
 Developer docs: `ARCHITECTURE.md`, `CHANGELOG.md`, `HANDOVER.md` (start here when continuing the work).
 
 ## Units and sign conventions
@@ -248,6 +248,26 @@ python -m comparison.run_comparison --all-presets
 python -m comparison.run_comparison --preset S4 --save-json --overwrite
 ```
 
+## Batch Release Gates (Phase 10)
+
+`release/` consumes Phase 9 comparison batches headlessly to produce a deterministic suite-level `ReleaseDecision` (`PASS`, `REVIEW_REQUIRED`, or `BLOCK_RELEASE`), combining independent Phase 8 Safety Oracle verification, baseline-relative regression checks across every domain, and scenario coverage rules:
+
+```python
+from comparison import compare_scenarios
+from release import evaluate_release_gates, save_release_json
+from scenarios import get_presets
+
+presets = get_presets()
+batch = compare_scenarios(presets)
+decision = evaluate_release_gates(
+    batch,
+    expected_scenario_ids=[p.scenario_id for p in presets],
+)
+print(decision.outcome.value, decision.triggered_rule_ids)
+print(decision.explanation)
+# save_release_json(decision)  # optional persistence under data/releases/
+```
+
 ## Using VS Code
 
 1. *File → Open Folder…* and choose the `TrustDrive` folder.
@@ -266,9 +286,11 @@ python -m comparison.run_comparison --preset S4 --save-json --overwrite
 | `validation/` | Safety Oracle (`PASS` / `REVIEW_REQUIRED` / `BLOCK_RELEASE`, Phase 8) |
 | `analysis/` | Risk Engine (Phase 7) |
 | `comparison/` | Baseline vs Candidate comparison, fairness guards, and CLI runner (Phase 9) |
+| `release/` | Batch release gates, regression checks, coverage rules, and JSON serialization (Phase 10) |
 | `data/scenarios/` | Scenario JSON files |
 | `data/results/` | Telemetry and result CSV files (git-ignored) |
 | `data/comparisons/` | Optional comparison JSON outputs (git-ignored) |
+| `data/releases/` | Optional release gate JSON outputs (git-ignored) |
 | `utils/` | Config, shared data structures, logging |
 | `tests/` | Pytest tests |
 

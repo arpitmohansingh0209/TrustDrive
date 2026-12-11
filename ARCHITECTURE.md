@@ -4,7 +4,7 @@ Target workflow: generate scenario → run LKA controller → inject fault → d
 behaviour → compare software versions → release recommendation (PASS / REVIEW REQUIRED /
 BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thresholds only.
 
-## Modules (state after Phase 9)
+## Modules (state after Phase 10)
 
 | Module | State | Responsibility |
 |---|---|---|
@@ -43,6 +43,10 @@ BLOCK RELEASE). Simplified 2D simulation, synthetic scenarios, illustrative thre
 | `comparison/comparator.py` | Phase 9 | `ControllerComparator`, `compare_runs()`, `compute_condition_fingerprint()` (pure comparison, fairness & trade-offs) |
 | `comparison/runner.py` | Phase 9 | `ComparisonRunner`, `compare_scenario()`, `compare_scenarios()`, `save_comparison_json()` |
 | `comparison/run_comparison.py` | Phase 9 | Headless comparison CLI: `python -m comparison.run_comparison` |
+| `release/config.py` | Phase 10 | `ReleaseGateConfig`, `DEFAULT_RELEASE_CONFIG`, `RELEASE_SCHEMA_VERSION`, `default_releases_dir()`, `default_release_path()` |
+| `release/models.py` | Phase 10 | `ReleaseOutcome`, `GateRuleResult`, `RegressionFinding`, `CoverageSummary`, `ScenarioGateReport`, `ReleaseDecision`, `ReleaseValidationError` |
+| `release/evaluator.py` | Phase 10 | `ReleaseGateEvaluator`, `evaluate_release_gates()` (absolute safety, multi-domain regressions, coverage sufficiency, strict precedence) |
+| `release/serialization.py` | Phase 10 | `release_decision_to_json()` (`allow_nan=False`), `save_release_json()` under `data/releases/` |
 | `app.py` | minimal (Phase 1) | Streamlit page; does not use the simulator yet |
 
 ## Dependency rules
@@ -70,6 +74,7 @@ utils  <-  controller (base, _common, baseline_lka, candidate_lka)  <-  simulato
 - The simulator never imports Streamlit; `app.py` is never imported by other modules.
 - The Safety Oracle (`validation/`) judges Phase 7 `RiskAssessment` / telemetry-derived metrics only, never controller internals.
 - Pure comparison modules (`comparison.config`, `comparison.models`, `comparison.metrics`, `comparison.comparator`) import only `utils`, `analysis`, `validation`, NumPy, Pandas, and stdlib; `comparison.runner` and `comparison.run_comparison` compose `scenarios`, `controller`, `faults`, `simulator`, `analysis`, and `validation`, and are loaded lazily via `comparison/__init__.py` without importing Pygame or Streamlit.
+- Release gate modules (`release.config`, `release.models`, `release.evaluator`, `release.serialization`) depend only on `comparison.models`, `validation`, `analysis`, `utils`, and stdlib; they never import `simulator`, `controller`, `faults`, `scenarios`, `comparison.runner`, Pygame, or Streamlit.
 
 ## Conventions
 Metres, seconds, m/s, radians, curvature in 1/m. x forward, y LEFT, heading counter-clockwise from +x.
@@ -161,3 +166,11 @@ model clamps and integrates → new `VehicleState` → `TelemetryRecorder` row �
 - **Dedicated `comparison/` package (`comparison/config.py`, `models.py`, `metrics.py`, `comparator.py`, `runner.py`, `run_comparison.py`):** Compares Baseline LKA and Candidate LKA fairly and deterministically under identical `ScenarioConfig`, `SimulationConfig`, `FaultInjectionConfig`, `RiskEngineConfig`, and `SafetyOracleConfig`, hashing canonical settings into `ExecutionConditions.condition_fingerprint`.
 - **Fairness & controller alignment:** `ComparisonRunner` clones scenarios, aligns default controllers to `sim_config.wheelbase_m` and `sim_config.max_steering_angle_rad`, raises `UnfairComparisonError` on mismatched custom controller configs (when `require_identical_conditions=True`), and creates fresh independent `FaultInjector` instances per run. `ControllerComparator.compare_runs()` verifies matching scenario IDs, fault-column presence, initial state/errors, every `dt` interval against `SimulationConfig.time_step_s`, paired timestamps, `COMPLETED` durations matching `SimulationConfig.num_steps * SimulationConfig.time_step_s`, and consistent road geometry / `Exposure E` when `scenario=None` (allowing unequal durations on `TERMINATED_EARLY`, and routing `SimulationStatus.ERROR` runs cleanly to fail-closed `SafetyOracle` evaluation).
 - **Relative performance vs. absolute safety separation:** Computes SI deltas (`candidate - baseline`) using ground-truth errors when fault columns exist, ZOH time weighting, and extracted fault-activation flags/timestamps (`fault_activated`, `first_fault_activation_time_s`). Determines `ComparisonWinner` (`candidate`, `baseline`, `tie`, `inconclusive`) strictly separately from Phase 8 `SafetyOutcome` (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`), warns explicitly whenever `both_blocked=True`, omits `Exposure E` delta/invariance comparison when durations or data validity differ (`exposure_comparable=False`), surfaces regressions (preserving decisive winner metrics even below `tradeoff_rel_threshold`) and state-triggered fault activation differences without treating avoided faults as unfair, and saves optional JSON under `data/comparisons/`. No Phase 10 release gates or Phase 11 dashboard changes are included.
+
+## Phase 10 Release Gates design
+- **Dedicated `release/` package (`release/config.py`, `models.py`, `evaluator.py`, `serialization.py`, `__init__.py`):** Evaluates Phase 9 `ScenarioComparison` / `BatchComparisonSummary` inputs headlessly to produce a deterministic, immutable, JSON-serializable `ReleaseDecision` (`PASS`, `REVIEW_REQUIRED`, or `BLOCK_RELEASE`) using `ReleaseGateConfig` illustrative prototype thresholds.
+- **Three orthogonal gate categories:**
+  1. **Absolute candidate safety:** checks candidate telemetry validity, `SimulationStatus.ERROR`, `SimulationStatus.TERMINATED_EARLY`, and re-evaluates `candidate.risk_assessment` against Phase 8 `SafetyOracle` (taking the stricter verdict so upstream relaxed oracle settings cannot yield a false `PASS`).
+  2. **Baseline-relative regressions:** checks `SafetyOutcome` shift, comparable `Exposure E` invariance (`exposure_comparable=True`), missing Baseline evidence, overall risk `R`, normalized factors (`S`, `L`, `P`), lateral tracking & lane/offroad margins, lane departure, heading tracking, steering rate/saturation, completion fraction, post-fault lateral error, and Candidate-only state-triggered fault activation, emitting per-metric `RegressionFinding` entries so overall risk improvements cannot mask individual regressions.
+  3. **Scenario coverage & evidence sufficiency:** checks non-empty batch, unique scenario IDs (preventing duplicates from inflating `coverage_ratio`), missing mandatory/optional expected scenarios, `min_valid_scenarios`, and candidate/paired coverage ratios.
+- **Batch outcome aggregation:** Enforces strict precedence `PASS < REVIEW_REQUIRED < BLOCK_RELEASE`, preserves all individual scenario reports, and escalates failing optional scenarios (`BLOCK_RELEASE`) to at least `REVIEW_REQUIRED`. No Phase 11 dashboard changes are included.

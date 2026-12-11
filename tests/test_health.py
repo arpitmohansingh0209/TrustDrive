@@ -12,11 +12,12 @@ os.environ.setdefault("PYGAME_HIDE_SUPPORT_PROMPT", "1")
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 
 PACKAGES = ["simulator", "controller", "scenarios", "faults",
-            "validation", "analysis", "comparison", "utils"]
+            "validation", "analysis", "comparison", "release", "utils"]
 MODULES = ["utils.config", "utils.data_models", "utils.logger"]
 DEPENDENCIES = ["numpy", "pandas", "matplotlib", "pygame", "streamlit", "pytest"]
 REQUIRED_PATHS = ["app.py", "requirements.txt", "README.md", "PROJECT_STATUS.md",
-                  "pytest.ini", "data/scenarios", "data/results", "data/comparisons", "tests"]
+                  "pytest.ini", "data/scenarios", "data/results", "data/comparisons",
+                  "data/releases", "tests"]
 
 
 @pytest.mark.parametrize("package", PACKAGES)

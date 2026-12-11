@@ -11,8 +11,8 @@
 - **Phase 6 – Fault Injection: COMPLETE** (commit `1f91a0d`).
 - **Phase 7 – Risk Engine: COMPLETE** (commit `23362f4`).
 - **Phase 8 – Safety Oracle: COMPLETE** (commit `147af68`).
-- **Phase 9 – Baseline vs Candidate Comparison: IMPLEMENTED AND LOCALLY VERIFIED** (initial commit `b8b7de5`; post-review reliability corrections are currently local and uncommitted on branch `phase-2-simulation`).
-- **Phase 10 – Release gates & suite-level release recommendation: PENDING.**
+- **Phase 9 – Baseline vs Candidate Comparison: COMPLETE** (commits `b8b7de5`, `28f5672`).
+- **Phase 10 – Release gates & suite-level release recommendation: IMPLEMENTED AND LOCALLY VERIFIED** (`release/`, `tests/test_release_gates.py`, and docs are currently local and uncommitted above `28f5672` on branch `phase-2-simulation`).
 - **Phase 11 – Streamlit dashboard integration: PENDING.**
 - **Phase 12 – Final validation, documentation & demo polish: PENDING.**
 
@@ -85,11 +85,20 @@ Package structure, `SimulationConfig`, data models, logger, minimal Streamlit pa
 - `tests/test_safety_oracle.py` – 25 unit and integration tests covering config validation, explicit `PASS` and decision invariants, half-open boundaries, factor overrides, invalid/missing data, `fail_closed` behavior, deterministic batch order, all 12 clean `S1`–`S6` runs, faulted runs, CSV round-trips, and package isolation.
 
 ### Phase 9
-- `comparison/config.py`, `comparison/models.py`, `comparison/metrics.py`, `comparison/comparator.py` – pure deterministic comparison engine, `ComparisonConfig`, `ExecutionConditions` (SHA-256 `condition_fingerprint`), `RunMetrics` (SI physical-truth, ZOH metrics, `fault_activated`, `first_fault_activation_time_s`), recursive finite-float validation (`_clean_json_value`), `MetricDelta`, `RiskAndOracleComparison`, `ScenarioComparison`, `BatchComparisonSummary`, and `UnfairComparisonError` (with fail-closed routing for `SimulationStatus.ERROR` runs even if timestamps are corrupted, strict interval/`COMPLETED`-duration and `scenario=None` fairness checks for non-`ERROR` runs, consistent `expected_duration_s` completion denominator, and preserved decisive winner-metric visibility in trade-offs).
+- `comparison/config.py`, `comparison/models.py`, `comparison/metrics.py`, `comparison/comparator.py` – pure deterministic comparison engine, `ComparisonConfig`, `ExecutionConditions` (SHA-256 `condition_fingerprint`), `RunMetrics` (SI physical-truth, ZOH metrics, `fault_activated`, `first_fault_activation_time_s`), recursive finite-float validation (`_clean_json_value`), `MetricDelta`, `RiskAndOracleComparison`, `ScenarioComparison`, `BatchComparisonSummary`, and `UnfairComparisonError`.
 - `comparison/runner.py`, `comparison/run_comparison.py`, `comparison/__init__.py` – paired scenario execution runner (`ComparisonRunner`, `compare_scenario`, `compare_scenarios`, `save_comparison_json` under `data/comparisons/`), lazy PEP 562 exports preserving pure-module isolation, and headless CLI (`python -m comparison.run_comparison`).
 - `tests/test_comparison.py` – 19 unit, fairness, `ERROR`/corrupted-timestamp fail-closed, stochastic-fault determinism, state-triggered fault activation, `S1`–`S6` / fault trade-offs, `both_blocked`, ZOH math, boundary precedence, nested non-finite rejection, Phase 5 JSON bundle, `BatchComparisonSummary` JSON serialization, package isolation, and CLI tests.
 
+### Phase 10
+- `release/config.py` – `RELEASE_SCHEMA_VERSION = 1`, frozen validated `ReleaseGateConfig`, `DEFAULT_RELEASE_CONFIG`, `default_releases_dir()`, and `default_release_path()`.
+- `release/models.py` – immutable `ReleaseOutcome` (`PASS < REVIEW_REQUIRED < BLOCK_RELEASE`), `GateRuleResult`, `RegressionFinding`, `CoverageSummary`, `ScenarioGateReport`, `ReleaseDecision` (`MappingProxyType` `outcome_counts`, strict invariant/precedence verification), and `ReleaseValidationError`.
+- `release/evaluator.py` – deterministic, explainable `ReleaseGateEvaluator` and `evaluate_release_gates()` consuming Phase 9 `ScenarioComparison` / `BatchComparisonSummary` results, enforcing absolute candidate safety (including Phase 8 `SafetyOracle` re-verification), baseline-relative multi-domain regression checks without masking, unique-scenario coverage/evidence sufficiency gates, and strict batch outcome precedence.
+- `release/serialization.py`, `release/__init__.py` – strict JSON serialization (`release_decision_to_json()` with `allow_nan=False`, `save_release_json()` under `data/releases/` with `overwrite=False`) and clean headless package exports.
+- `tests/test_release_gates.py` – 10 comprehensive tests covering config/model invariants, empty batches, comparative-winner vs. absolute-safety blocking, `ERROR`/early termination, precedence and optional scenarios, per-domain regression masking prevention, coverage gates, real Phase 9 `S1`–`S6`/fault integration + determinism + JSON persistence, and subprocess import isolation.
+
 ## Current working features
+
+- Evaluate suite-level controller release readiness (`PASS`, `REVIEW_REQUIRED`, `BLOCK_RELEASE`) over Phase 9 comparison batches via `release.ReleaseGateEvaluator` / `release.evaluate_release_gates`, combining independent Phase 8 Safety Oracle checks, baseline-relative regression gates, and scenario coverage rules with JSON export under `data/releases/`.
 
 - Compare `BaselineLKAController` and `CandidateLKAController` fairly and deterministically under identical Phase 5 scenarios, simulation settings, and Phase 6 fault configurations via `comparison.ComparisonRunner` / `comparison.compare_scenario` / `python -m comparison.run_comparison`.
 
@@ -110,9 +119,9 @@ The Streamlit dashboard (`app.py`) still displays only the Phase 1 page.
 
 ## Verification
 
-Verified on the development Windows machine (see `PHASE_9_PROGRESS.md` for details):
+Verified on the development Windows machine (see `PHASE_10_PROGRESS.md` and `PHASE_9_PROGRESS.md` for details):
 
-- Full `pytest` suite (`383 passed`, including `19 passed` in `tests/test_comparison.py`), `compileall`, and `git diff --check` executed after Phase 9 reliability corrections (phase 9 reliability corrections are local and uncommitted on `phase-2-simulation`).
+- Full `pytest` suite (`395 passed`, including `10 passed` in `tests/test_release_gates.py`), `compileall`, and `git diff --check` executed after Phase 10 implementation and review fixes (Phase 10 changes are local and uncommitted above `28f5672` on `phase-2-simulation`).
 
 ## Known issues / limitations
 
@@ -137,12 +146,13 @@ Verified on the development Windows machine (see `PHASE_9_PROGRESS.md` for detai
 - Prototype status: TrustDrive is a simplified 2D SIL proof of concept with illustrative thresholds and comparison tolerances; it is **not** certified and **not** production-ready.
 - Phase 9 serialization & CLI scope: `comparison/` supports JSON serialization (`.to_dict()` / `save_comparison_json()`) but has no typed deserialization (`from_dict()` / `load_comparison_json()`) yet; `ControllerComparator.summarize_batch()` allows duplicate `scenario_id` entries if passed manually; `comparison/run_comparison.py` has no `--faults` flag and ignores `--scenario-id` with `--preset` or `--all-presets`.
 
+- Phase 10 scope: `release/` thresholds (`ReleaseGateConfig`) are illustrative prototype settings requiring Phase 12 empirical calibration; provides JSON serialization (`release_decision_to_json`, `save_release_json`) without typed deserialization (`from_dict`) or a standalone CLI module.
+
 ## Pending features
 
-- **Phase 10:** Suite-level release aggregation and release gates (`PENDING`).
 - **Phase 11:** Streamlit dashboard integration (`app.py`, `PENDING`).
-- **Phase 12:** Final end-to-end validation, documentation, and demo polish (`PENDING`).
+- **Phase 12:** Final end-to-end validation, calibration, documentation, and demo polish (`PENDING`).
 
 ## Next phase
 
-Review and commit the local Phase 9 reliability corrections on `phase-2-simulation`, then proceed to **Phase 10** (release gates & suite-level recommendation), followed by **Phase 11** (Streamlit dashboard integration) and **Phase 12** (final integration/polish).
+Review and commit the local Phase 10 release gate implementation on `phase-2-simulation` (keeping `simulator/rendering.py.backup` untouched), then proceed to **Phase 11** (Streamlit dashboard integration) and **Phase 12** (final integration, calibration, and demo polish).
